@@ -197,6 +197,68 @@ class TestCatalogWorkflows(unittest.TestCase):
     index = html.parse(str(self.output / "index.html"))
     self.assertFalse(index.xpath("//nav//a[@href='./live-music.html']"))
 
+  def test_live_music_refresh_requires_a_configured_catalog(self):
+    settings = self.config["assets"].pop("live_music")
+    settings.update(location="", index_asset=False)
+    for optional_assets in ({}, {"live_music": settings}):
+      with self.subTest(assets=optional_assets):
+        config = {**self.config, "assets": {**self.config["assets"], **optional_assets}}
+        Path("conf.json").write_text(json.dumps(config))
+        with self.assertRaisesRegex(SystemExit, r"assets\.live_music\.location"):
+          self.run_cli("--refresh", "live-music", "1")
+    self.scraper.assert_not_called()
+
+  def test_live_music_refresh_preserves_local_data_and_rebuilds_concert_pages(self):
+    self.config["assets"]["live_music"]["index_asset"] = False
+    Path("conf.json").write_text(json.dumps(self.config))
+    key = "Festival Night (2024)"
+    saved = {
+      **self.metadata("Festival Night", 2024), "info_retrieved": "2024-01-01",
+      "artist": "Headlining Band", "stars": ["Performer A", "Performer B"],
+      "media": {"duration_seconds": 2598, "resolution": "1080p"},
+      "file_metadata": {"filename": key, "extension": "mp4", "absolute_path": f"/offline/{key}.mp4"},
+    }
+    self.catalog_path("live_music").write_text(json.dumps({key: saved}))
+    self.catalog_path("movies").write_text("{}")
+    movie_poster = self.output / "images" / "movies" / f"{key}.png"
+    movie_poster.parent.mkdir(parents=True)
+    movie_poster.write_bytes(b"movie")
+    self.client.get_movie_details.side_effect = None
+    self.client.get_movie_details.return_value = {
+      "url": saved["url"], "rating": 8.9, "running_time": 90,
+      "title": "Localized title", "year": 2025, "stars": ["Performer A"],
+      "artist": "Other", "media": {}, "file_metadata": {},
+      "image_url": "https://example.test/concert.jpg",
+    }
+
+    self.run_cli("--refresh", "live-music", "1", "--updated-before", "2025-01-01", "--priority", "missing")
+
+    self.scraper.assert_called_once_with("IMDB_SUGGEST", key, "tt1230001")
+    self.client.get_movie_details.assert_called_once_with(None, saved["url"])
+    self.client.get_standup_details.assert_not_called()
+    self.media_probe.assert_not_called()
+    self.poster.assert_called_once_with("https://example.test/concert.jpg", key, "live_music")
+    refreshed = self.read_catalog("live_music")[key]
+    for field in ("artist", "media", "file_metadata", "title", "year", "stars"):
+      self.assertEqual(refreshed[field], saved[field])
+    self.assertEqual(refreshed["rating"], 8.9)
+    self.assertEqual(refreshed["last_refresh_attempt"]["result"], "updated")
+    self.assertEqual(self.read_catalog("movies"), {})
+    index = html.parse(str(self.output / "live-music.html"))
+    self.assertEqual(index.xpath("normalize-space(//td[@name='rating_data'])"), "8.9")
+    self.assertEqual(index.xpath("normalize-space(//td[@name='runtime_data'])"), "43:18")
+    detail = html.parse(str(self.output / "live-music" / "Festival Night(2024).html"))
+    self.assertEqual(detail.xpath("//video/@src"), [saved["file_metadata"]["absolute_path"]])
+
+    self.run_cli("--refresh", "live_music", "1", "--updated-before", "2025-01-01")
+    self.scraper.assert_called_once()
+    concert_poster = self.output / "images" / "live-music" / f"{key}.png"
+    concert_poster.write_bytes(b"concert")
+    self.run_cli("--refresh", "live_music", "1")
+    self.assertEqual(self.scraper.call_count, 2)
+    self.poster.assert_called_once()
+    self.assertEqual(self.read_catalog("live_music")[key], refreshed)
+
   def test_dry_run_renders_saved_catalog_and_resolves_detail_links(self):
     names = {
       "movies": "Feature: After Dark",

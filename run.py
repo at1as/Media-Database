@@ -8,7 +8,8 @@ def print_usage():
   print("  run.py")
   print("  run.py --count <max-new-per-category>")
   print("  run.py --dry-run")
-  print("  run.py --refresh <movie|series|standup> <count> [--updated-before ISO_DATE] [--priority missing|oldest]")
+  types = "|".join(Worker.REFRESHABLE_MEDIA_TYPES)
+  print(f"  run.py --refresh <{types}> <count> [--updated-before ISO_DATE] [--priority missing|oldest]")
 
 if len(sys.argv) > 1 and sys.argv[1] in ["-d", "--dry-run"]:
   Worker().start(dry_run=True)

@@ -178,12 +178,38 @@ class TestWorkerRefresh(unittest.TestCase):
     }
     records = {
       "Older": complete,
-      "Missing director": {**complete, "info_retrieved": "2024-07-30", "director": []},
+      "Missing director": {**complete, "info_retrieved": "2024-07-29", "director": []},
+      "Missing stars": {**complete, "info_retrieved": "2024-07-30", "stars": []},
       "At cutoff": {**complete, "info_retrieved": "2026-11-18T16:00:00-08:00"},
       "Already attempted": {**complete, "last_refresh_attempt": {"at": "2026-11-20", "result": "failed"}},
     }
-    self.assertEqual(["Missing director", "Older"], worker.select_refresh_candidates(records, "movies", 10, cutoff, "missing"))
-    self.assertEqual(["Older", "Missing director"], worker.select_refresh_candidates(records, "movies", 10, cutoff, "oldest"))
+    for category in ("movies", "live_music"):
+      with self.subTest(category=category):
+        self.assertEqual(["Older"], worker.select_refresh_candidates(records, category, 1, cutoff))
+        self.assertEqual(
+          ["Missing director", "Missing stars", "Older"],
+          worker.select_refresh_candidates(records, category, 10, cutoff, "missing"),
+        )
+        self.assertEqual(
+          ["Older", "Missing director", "Missing stars"],
+          worker.select_refresh_candidates(records, category, 10, cutoff, "oldest"),
+        )
+
+  def test_live_music_refresh_rejects_conflicting_imdb_ids(self):
+    worker = self.build_worker("/tmp/unused.json")
+    record = {
+      "url": "https://www.imdb.com/title/tt1234567/",
+      "file_metadata": {"relative_path": "Tour/Show.mp4"},
+    }
+    with patch("src.worker.scraper.Scraper") as scraper:
+      worker.config["file_override"] = {"Tour/Show.mp4": "tt7654321"}
+      args = ("live_music", "Tour", record, "IMDB_SUGGEST")
+      self.assertEqual(worker.fetch_refresh_metadata(*args), (None, "override_mismatch"))
+      scraper.assert_not_called()
+
+      worker.config["file_override"].clear()
+      scraper.return_value.get_movie_details.return_value = {"url": "https://www.imdb.com/title/tt7654321/"}
+      self.assertEqual(worker.fetch_refresh_metadata(*args), (None, "title_mismatch"))
 
   def test_movie_refresh_preserves_details_and_checkpoints_failures(self):
     saved = {

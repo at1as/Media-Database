@@ -21,6 +21,11 @@ class Image(object):
       pass
 
   @staticmethod
+  def poster_path(name, mediatype):
+    media_dir = {"movie": "movies", "live_music": "live-music"}.get(mediatype, mediatype)
+    return Path("_output", "images", media_dir, name + ".png")
+
+  @staticmethod
   def save_remote_image(url, name, mediatype):
     """
       Write image to directory if image was found at URL
@@ -31,16 +36,7 @@ class Image(object):
     if not img:
       return False
 
-    if mediatype == "movie":
-      media_dir = "movies"
-    elif mediatype == "series":
-      media_dir = "series"
-    elif mediatype == "standup":
-      media_dir = "standup"
-    elif mediatype == "live_music":
-      media_dir = "live-music"
-
-    destination = Path("_output", "images", media_dir, name + ".png")
+    destination = Image.poster_path(name, mediatype)
     temporary_path = None
     try:
       destination.parent.mkdir(parents=True, exist_ok=True)

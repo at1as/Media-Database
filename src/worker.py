@@ -24,7 +24,10 @@ class Worker():
     "movies": "movies",
     "series": "series",
     "standup": "standup",
+    "live-music": "live_music",
+    "live_music": "live_music",
   }
+  MOVIE_METADATA_TYPES = ("movies", "live_music")
 
   def __init__(self):
     self.config = helpers.verify_config_file()
@@ -60,6 +63,8 @@ class Worker():
       saved = [self.write_scraped_data(category, []) for category in categories]
     elif refresh_media_type:
       asset_type = self.normalize_refresh_media_type(refresh_media_type)
+      if asset_type not in categories:
+        raise SystemExit("Set assets.live_music.location in conf.json to refresh Live Music.")
       count = self.validate_refresh_count(refresh_count)
 
       refreshed = self.refresh_saved_entries(asset_type, count, updated_before, refresh_priority)
@@ -79,7 +84,9 @@ class Worker():
     asset_type = self.REFRESHABLE_MEDIA_TYPES.get(str(refresh_media_type).lower())
     if asset_type is None:
       Message.error(
-        "Invalid refresh media type \"{}\". Use one of: movie, series, standup.\n".format(refresh_media_type)
+        "Invalid refresh media type \"{}\". Use one of: {}.\n".format(
+          refresh_media_type, ", ".join(self.REFRESHABLE_MEDIA_TYPES)
+        )
       )
       raise SystemExit
 
@@ -140,7 +147,7 @@ class Worker():
 
     candidates = []
 
-    if mediatype in ["movie", "standup"]:
+    if mediatype != "series":
       if relative_path:
         candidates.append(self.build_path_from_relative(base_path, relative_path))
       elif extension:
@@ -178,10 +185,10 @@ class Worker():
     return absolute_path
 
   def build_refresh_file_details(self, base_path, asset_name, asset, mediatype):
-    details = asset.get('file_metadata') if mediatype in ["movie", "standup"] else asset.get('directory')
+    details = asset.get('directory') if mediatype == "series" else asset.get('file_metadata')
     details = details or {}
 
-    if mediatype in ["movie", "standup"]:
+    if mediatype != "series":
       extension = details.get('extension')
       full_path = self.resolve_refresh_media_path(base_path, details.get('filename') or asset_name, details, mediatype)
       relative_path = details.get('relative_path')
@@ -234,7 +241,8 @@ class Worker():
     return self.refresh_saved_entries("series", count)
 
   def select_refresh_candidates(self, saved, asset_type, count, updated_before=None, priority=None):
-    prioritize_gaps = priority == "missing" or (priority is None and asset_type != "movies")
+    use_movie_metadata = asset_type in self.MOVIE_METADATA_TYPES
+    prioritize_gaps = priority == "missing" or (priority is None and not use_movie_metadata)
     credit_field = "creator" if asset_type == "series" else "director"
     ranked = []
     for key, record in saved.items():
@@ -247,7 +255,7 @@ class Worker():
         continue
       gaps = ()
       if prioritize_gaps:
-        if asset_type == "movies":
+        if use_movie_metadata:
           gaps = tuple(-count for count in series_refresh.movie_metadata_gaps(record))
         else:
           gaps = (not series_refresh.needs_metadata(record, credit_field),)
@@ -271,7 +279,7 @@ class Worker():
       metadata_scraper = scraper.Scraper(source) if source == "IMDBV1" else scraper.Scraper(source, key, imdb_id)
       if asset_type == "series":
         fetch = metadata_scraper.get_series_details
-      elif asset_type == "movies" or source == "IMDBV1":
+      elif asset_type in self.MOVIE_METADATA_TYPES or source == "IMDBV1":
         fetch = metadata_scraper.get_movie_details
       else:
         fetch = metadata_scraper.get_standup_details
@@ -289,6 +297,8 @@ class Worker():
     saved = self.load_saved_assets(asset_type)
     candidates = self.select_refresh_candidates(saved, asset_type, count, updated_before, priority)
     source = self.config.get("imdb_source", "IMDB_SUGGEST")
+    use_movie_metadata = asset_type in self.MOVIE_METADATA_TYPES
+    poster_type = "movie" if asset_type == "movies" else asset_type
     cutoff = updated_before.isoformat() if updated_before is not None else None
     if cutoff:
       Message.info("Refresh cutoff (UTC): {}".format(cutoff))
@@ -299,11 +309,10 @@ class Worker():
       Message.info("Refreshing {} {}/{}: {}".format(asset_type, index, len(candidates), key))
       fetched, result = self.fetch_refresh_metadata(asset_type, key, existing, source)
       retrieved_at = datetime.now(timezone.utc).isoformat()
-      is_movie = asset_type == "movies"
       if fetched is None and cutoff is None:
         continue
-      merged = series_refresh.merge_metadata(existing, fetched, preserve_movie_details=is_movie)
-      if merged is None and cutoff is None and not (is_movie and fetched):
+      merged = series_refresh.merge_metadata(existing, fetched, preserve_movie_details=use_movie_metadata)
+      if merged is None and cutoff is None and not (use_movie_metadata and fetched):
         Message.info("Keeping '{}': no usable improvement".format(key))
         continue
 
@@ -313,10 +322,10 @@ class Worker():
           Message.warn("Keeping '{}': the saved record changed during the refresh".format(key))
           outcomes["concurrent_change"] += 1
           continue
-        if is_movie and fetched:
+        if use_movie_metadata and fetched:
           poster = fetched.get("image_url") or existing.get("image_url")
-          poster_path = Path("_output/images/movies") / (key + ".png")
-          if poster and not poster_path.is_file() and Image.save_remote_image(poster, key, "movie"):
+          poster_path = Image.poster_path(key, poster_type)
+          if poster and not poster_path.is_file() and Image.save_remote_image(poster, key, poster_type):
             merged = {**(merged or existing), "image_url": poster}
         elif merged and merged.get("image_url") != existing.get("image_url"):
           Image.save_remote_image(merged["image_url"], key, asset_type)

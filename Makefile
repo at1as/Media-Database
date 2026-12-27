@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help test run dryrun refresh refresh-movie refresh-series refresh-standup config config-check venv deps
+REFRESH_TARGETS := refresh refresh-movie refresh-series refresh-standup refresh-live-music
+.PHONY: help test run dryrun $(REFRESH_TARGETS) config config-check venv deps
 
 CWD = $(shell pwd)
 VENV = ./mediadb
@@ -25,6 +26,7 @@ help:
 	  '  make refresh-movie COUNT=10             Refresh the oldest movies' \
 	  '  make refresh-series COUNT=10            Refresh series, prioritizing missing creators or descriptions' \
 	  '  make refresh-standup COUNT=10           Refresh standup, prioritizing missing directors or descriptions' \
+	  '  make refresh-live-music COUNT=10        Refresh the oldest live concerts' \
 	  '  Refresh options: UPDATED_BEFORE=<ISO date or timestamp> PRIORITY=missing|oldest'
 
 venv:
@@ -52,9 +54,9 @@ run: config-check deps
 dryrun: config-check deps
 		$(PY) run.py --dry-run
 
-refresh refresh-movie refresh-series refresh-standup: export MEDIA_DATABASE_REFRESH_COUNT = $(COUNT)
-refresh refresh-movie refresh-series refresh-standup: export MEDIA_DATABASE_UPDATED_BEFORE = $(UPDATED_BEFORE)
-refresh refresh-movie refresh-series refresh-standup: export MEDIA_DATABASE_REFRESH_PRIORITY = $(PRIORITY)
+$(REFRESH_TARGETS): export MEDIA_DATABASE_REFRESH_COUNT = $(COUNT)
+$(REFRESH_TARGETS): export MEDIA_DATABASE_UPDATED_BEFORE = $(UPDATED_BEFORE)
+$(REFRESH_TARGETS): export MEDIA_DATABASE_REFRESH_PRIORITY = $(PRIORITY)
 refresh_options = $(if $(strip $(UPDATED_BEFORE)),--updated-before "$$MEDIA_DATABASE_UPDATED_BEFORE") $(if $(strip $(PRIORITY)),--priority "$$MEDIA_DATABASE_REFRESH_PRIORITY")
 
 refresh: export MEDIA_DATABASE_REFRESH_TYPE = $(TYPE)
@@ -69,3 +71,6 @@ refresh-series: config-check deps
 
 refresh-standup: config-check deps
 		$(PY) run.py --refresh standup "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)
+
+refresh-live-music: config-check deps
+		$(PY) run.py --refresh live-music "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)

@@ -72,15 +72,26 @@ make dryrun
 
 `COUNT` caps new lookup attempts per enabled category, including misses. A lower `max_assets_chunk` still applies. `make run COUNT=0` skips new lookups.
 
-Use a fixed cutoff to refresh older movie records in batches of up to 100.
+Refresh saved IMDb metadata for one category at a time. Each command checks up to `COUNT` entries and rebuilds the site.
+
+| Command | Default order |
+| --- | --- |
+| `make refresh-movie COUNT=10` | Oldest first |
+| `make refresh-live-music COUNT=10` | Oldest first |
+| `make refresh-series COUNT=10` | Missing creators or descriptions first |
+| `make refresh-standup COUNT=10` | Missing directors or descriptions first |
+
+Set `assets.live_music.location` in `conf.json` to enable Live Music. Refreshes keep the saved artist and measured runtime, even when the drive is offline or `index_asset` is `false`. You can also use `make refresh TYPE=live_music COUNT=10` or `./mediadb/bin/python run.py --refresh live-music 10`.
+
+Use a fixed cutoff to refresh older records in batches of up to 100.
 
 ```bash
 make refresh-movie COUNT=100 UPDATED_BEFORE=2026-11-01 PRIORITY=missing
 ```
 
-Reuse the same cutoff across batches. Only records checked or retrieved strictly before it are eligible. A date without a time means midnight UTC. `PRIORITY=missing` starts with gaps in metadata. `PRIORITY=oldest` orders by last retrieval or check. Movies default to oldest, while series and stand-up default to filling gaps. Use `make refresh-series` or `make refresh-standup` for the other categories.
+Reuse the same cutoff across batches. Only records checked or retrieved strictly before it are eligible. A date without a time means midnight UTC. `PRIORITY=missing` starts with gaps in metadata. `PRIORITY=oldest` orders by last retrieval or check.
 
-Each cutoff run saves the time and outcome of each attempt, so unchanged, failed, and mismatched lookups don’t hold up future batches. Use a newer cutoff to retry them. Movie refreshes use the saved IMDb ID and preserve saved media paths, file details, and fuller metadata. `info_retrieved` advances when improved metadata is saved.
+Each cutoff run saves the time and outcome of each attempt, so unchanged, failed, and mismatched lookups don’t hold up future batches. Use a newer cutoff to retry them. Movie and Live Music refreshes use the saved IMDb ID and preserve saved media paths, file details, and fuller metadata. `info_retrieved` advances when improved metadata is saved.
 
 Run the test suite with `make test`.
 
