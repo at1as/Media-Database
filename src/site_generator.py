@@ -52,6 +52,11 @@ class SiteGenerator(object):
     return numbers.most_common(1)[0][0] if numbers else None
 
   @staticmethod
+  def part_collection(episodes):
+    """Identify groups with part numbers and no verified episode numbering."""
+    return bool(episodes) and all(re.search(r"\bpart +[0-9]+$", name, re.IGNORECASE) for name in episodes)
+
+  @staticmethod
   def sanitize_title_filter(title):
     """Jinja2 filter version of sanitize_filename for use in templates"""
     return SiteGenerator.sanitize_filename(title)
@@ -152,6 +157,7 @@ class SiteGenerator(object):
     # Output Environment for static html generation
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(["./_templates"]))
     env.filters['seasonnumber'] = SiteGenerator.season_filter
+    env.filters['partcollection'] = SiteGenerator.part_collection
     env.filters['sanitize_title'] = SiteGenerator.sanitize_title_filter
     env.globals.update(
       number_of_movies=num_movies,

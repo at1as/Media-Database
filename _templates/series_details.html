@@ -396,11 +396,14 @@
           <div class="season-list">
             {% for season in seasons %}
               {% set season_number = season | seasonnumber %}
+              {% set part_collection = season_number is none and season | partcollection %}
               <details class="season">
                 <summary class="season-header">
                   <span>
                     {% if season_number is not none %}
                       Season {{ season_number }}
+                    {% elif part_collection %}
+                      Parts
                     {% elif season | length == 1 and loop.length > 1 %}
                       {{ season | first | e }}
                     {% else %}
@@ -408,7 +411,8 @@
                     {% endif %}
                   </span>
                   {% set count = season | length %}
-                  <span class="season-count">{{ count }} {{ 'episode' if count == 1 else 'episodes' }}</span>
+                  {% set unit = 'part' if part_collection else 'episode' %}
+                  <span class="season-count">{{ count }} {{ unit }}{% if count != 1 %}s{% endif %}</span>
                 </summary>
                 <ul class="season-container">
                   {% for episode in season | sort %}
