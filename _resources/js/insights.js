@@ -122,6 +122,75 @@ const Insights = (() => {
     }
   }
 
-  return {select, analyze, fold};
+  // Each aggregate carries the actual matching rows for the title browser.
+  function group(rows, labels) {
+    const groups = new Map();
+    for (const row of rows) {
+      for (const label of labels(row)) if (label) add(groups, label, row);
+    }
+    return Array.from(groups, ([label, titles]) => ({label, titles, count: titles.length})).sort(rank);
+  }
+
+  function pairsOf(names) {
+    const labels = [], sorted = [...names].sort(compare);
+    sorted.forEach((name, i) => {
+      for (const other of sorted.slice(i + 1)) labels.push(name + ' + ' + other);
+    });
+    return labels;
+  }
+
+  function bands(rows, value, starts, labels) {
+    return starts.map((min, i) => {
+      const titles = rows.filter(t => value(t) != null && value(t) >= min && value(t) < (starts[i + 1] ?? Infinity));
+      return {label: labels[i], titles, count: titles.length};
+    });
+  }
+
+  function review(rows) {
+    const single = rows.filter(t => t.category !== 'series');
+    const series = rows.filter(t => t.episodeFiles > 0).sort((a, b) => b.episodeFiles - a.episodeFiles);
+    const timed = single.filter(t => t.seconds > 0).sort((a, b) => b.seconds - a.seconds);
+    const dated = rows.filter(t => /^(18|19|20|21)\d\d/.test(t.year));
+    const years = group(dated, t => [t.year.slice(0, 4)]).sort((a, b) => +a.label - +b.label);
+    const rated = rows.filter(t => t.rating != null)
+      .sort((a, b) => b.rating - a.rating || b.votes - a.votes || compare(a.title, b.title));
+    const voted = rows.filter(t => t.votes > 0).sort((a, b) => b.votes - a.votes);
+    const languages = group(rows, t => t.languages);
+    const recurring = labels => group(rows, labels).filter(e => e.count > 1);
+    const billing = t => t.stars.slice(0, 5);
+    const ratingBands = bands(rated, t => t.rating, [0,4,5,6,7,8,9], ['<4','4s','5s','6s','7s','8s','9+']);
+    const voteBands = bands(voted, t => t.votes, [0,1000,10000,100000,1000000],
+      ['<1k','1k–10k','10k–100k','100k–1m','1m+']);
+    const lengths = bands(timed, t => t.seconds / 60, [0,60,90,105,120,150,180],
+      ['<60','60–89','90–104','105–119','120–149','150–179','180+']);
+    const directors = group(rows, t => t.director);
+    const acclaim = directors.map(e => {
+      const titles = e.titles.filter(t => t.rating != null);
+      return {label: e.label, titles, count: titles.length, score: average(titles)};
+    }).filter(e => e.count >= 5).sort((a, b) => b.score - a.score || rank(a, b));
+    return {
+      single, series, timed, dated, years, rated, voted, languages, directors, acclaim,
+      lengths, ratingBands, voteBands,
+      seconds: timed.reduce((sum, t) => sum + t.seconds, 0),
+      files: series.reduce((sum, t) => sum + t.episodeFiles, 0),
+      high: rated.filter(t => t.votes >= 25000),
+      rare: rated.filter(t => t.votes >= 1000 && t.votes < 20000),
+      billed: group(rows, billing), duos: recurring(t => pairsOf(billing(t))),
+      creators: group(rows.filter(t => t.category === 'series'), t => t.creator),
+      selfDirected: rows.filter(t => t.director.some(d => t.stars.includes(d))),
+      crossovers: group(rows, t => pairsOf(t.genre)),
+      multilingual: rows.filter(t => t.languages.length > 1),
+      widths: bands(single, t => t.width, [0, 1280, 1920, 3840], ['<1,280', '1,280–1,919', '1,920–3,839', '3,840+']),
+      codecs: group(single, t => [t.codec]), extensions: group(single, t => [t.extension]),
+      depths: group(single, t => [t.depth]),
+      subtitled: single.filter(t => t.subtitles),
+    };
+  }
+
+  function average(titles) {
+    return titles.length ? titles.reduce((sum, t) => sum + t.rating, 0) / titles.length : null;
+  }
+
+  return {select, analyze, review, average, fold};
 })();
 if (typeof module !== 'undefined') module.exports = Insights;

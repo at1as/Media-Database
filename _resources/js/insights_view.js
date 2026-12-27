@@ -88,7 +88,18 @@
   function showTitles(label, titles, back) {
     openPanel(label, back);
     content.append(element('p', total(titles.length) + ' in this selection'));
-    list(content, titles, titleLink);
+    list(content, titles, row => {
+      const link = titleLink(row), facts = [];
+      if (row.rating != null) facts.push('IMDb ' + row.rating.toFixed(1));
+      if (row.votes) facts.push(format(row.votes) + ' votes');
+      if (row.seconds) facts.push(format(Math.round(row.seconds / 60)) + ' min');
+      if (row.episodeFiles) facts.push(format(row.episodeFiles) + (row.episodeFiles === 1 ? ' file' : ' files'));
+      if (facts.length) {
+        link.firstChild.append(element('small', facts.join(' · ')));
+        link.setAttribute('aria-label', link.getAttribute('aria-label') + ', ' + facts.join(', '));
+      }
+      return link;
+    });
   }
 
   function showBridge(entry, back) {
@@ -111,19 +122,10 @@
     }
   }
 
-  function renderRow(key, entry, max, back) {
+  function renderRow(key, entry, back) {
     const row = button(null, () => key === 'bridges' ? showBridge(entry, back) : showTitles(entry.label, entry.titles, back), 'row ' + key);
     const label = element('span', entry.label), count = element('b', format(entry.count));
-    const bar = element('i');
-    row.style.setProperty('--size', (100 * entry.count / max) + '%');
-    if (key === 'decades') {
-      label.dataset.short = entry.label === 'Unknown' ? '?' : entry.label.slice(2);
-      count.textContent = String(entry.count);
-      bar.append(count);
-      row.append(bar, label);
-    } else if (key === 'genres') {
-      row.append(label, bar, count);
-    } else if (key === 'pairs') {
+    if (key === 'pairs') {
       row.append(element('span', entry.actor), element('small', '×'), element('span', entry.director), count);
     } else {
       row.append(label, element('small', entry.title.year), count);
@@ -142,21 +144,18 @@
       return;
     }
     const title = heading.textContent.trim();
-    const max = key === 'decades' ? Math.max(...entries.map(e => e.count)) : entries[0].count;
-    const limit = key === 'genres' ? 6 : key === 'decades' ? entries.length : 5;
+    const limit = 5;
     if (entries.length > limit) {
-      const more = button('View all ›', () => browse(title, entries, (entry, back) => renderRow(key, entry, max, back)));
+      const more = button('View all ›', () => browse(title, entries, (entry, back) => renderRow(key, entry, back)));
       more.setAttribute('aria-label', 'View all ' + title);
       heading.append(more);
     }
-    if (key === 'pairs' || key === 'bridges') {
-      const labels = element('div', null, 'columns ' + key);
-      for (const label of key === 'pairs' ? ['Actor', '', 'Director', 'Titles'] : ['Title', 'Year', 'Score']) {
-        labels.append(element('span', label));
-      }
-      chart.append(labels);
+    const labels = element('div', null, 'columns ' + key);
+    for (const label of key === 'pairs' ? ['Actor', '', 'Director', 'Titles'] : ['Title', 'Year', 'Score']) {
+      labels.append(element('span', label));
     }
-    for (const entry of entries.slice(0, limit)) chart.append(renderRow(key, entry, max));
+    chart.append(labels);
+    for (const entry of entries.slice(0, limit)) chart.append(renderRow(key, entry));
   }
 
   function refresh() {
@@ -178,24 +177,36 @@
     filters.search = $('#title-search').value;
     filters.category = $('#scope').value;
     for (const el of document.querySelectorAll('#scopes button')) el.setAttribute('aria-pressed', el.value === filters.category);
-    if (active.childElementCount || filters.search || filters.category) {
+    if (filters.category) active.prepend(button($('#scope').selectedOptions[0].textContent + ' ×',
+      () => { $('#scope').value = ''; refresh(); }));
+    if (filters.search) active.append(button('Search · ' + filters.search + ' ×',
+      () => { $('#title-search').value = ''; refresh(); }));
+    if (active.childElementCount) {
       active.append(button('Clear all filters', () => {
         for (const key in facets) filters[key] = [];
         for (const el of document.querySelectorAll('main input, #scope')) el.value = '';
         refresh();
-        $('#title-search').focus();
+        ($('#advanced').hidden ? $('#filters-button') : $('#title-search')).focus();
       }, 'clear'));
     }
     selected = Insights.select(rows, filters);
-    $('#total').textContent = format(selected.length) + ' owned ' + (selected.length === 1 ? 'title' : 'titles') + ' ›';
+    $('#total').replaceChildren(element('strong', format(selected.length)), element('span', selected.length === 1 ? 'title' : 'titles'));
+    $('#total').setAttribute('aria-label', 'View ' + format(selected.length) + (selected.length === 1 ? ' owned title' : ' owned titles'));
     $('#total').disabled = !selected.length;
     $('#empty').hidden = !!selected.length;
     if (!rows.length) $('#empty').textContent = 'No saved titles in this catalog yet.';
     $('.panels').hidden = !selected.length;
-    if (selected.length) {
+    $('#jump').hidden = !selected.length;
+    $('#filters-button').classList.toggle('filtered', !!active.childElementCount);
+    if (!selected.length) {
+      for (const id of ['#mix', '#figures', '#montage']) $(id).replaceChildren();
+    } else {
       const result = Insights.analyze(selected);
-      for (const key in result) panel(key, result[key]);
+      panel('pairs', result.pairs);
+      panel('bridges', result.bridges);
+      renderDashboard(selected, result, {element, button, showTitles, browse, titleLink, format, total});
     }
+    activeChapter();
   }
 
   function choose(key) {
@@ -237,8 +248,28 @@
     toggle.onclick = () => {
       const open = toggle.getAttribute('aria-expanded') !== 'true';
       toggle.setAttribute('aria-expanded', open);
-      if (id === '#filters-button') $('#advanced').hidden = !open;
+      if (id === '#filters-button') {
+        $('#advanced').hidden = !open;
+        if (open) $('#advanced').scrollIntoView({block: 'nearest'});
+      }
     };
   }
+  const links = [...document.querySelectorAll('#jump a')];
+  function activeChapter() {
+    const bottom = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    const current = links.filter(a => !a.hidden && (bottom || $(a.hash).getBoundingClientRect().top <= 110)).pop() || links[0];
+    if (current.hasAttribute('aria-current')) return;
+    for (const a of links) a.removeAttribute('aria-current');
+    current.setAttribute('aria-current', 'location');
+    const jump = $('#jump');
+    if (jump.scrollWidth > jump.clientWidth) {
+      jump.scrollLeft = current.offsetLeft - jump.offsetLeft - (jump.clientWidth - current.offsetWidth) / 2;
+    }
+  }
+  new MutationObserver(() => {
+    const dark = Number(document.documentElement.classList.contains('dark-theme'));
+    for (const link of document.querySelectorAll('.feature, a.title-link')) link.search = '?dark=' + dark;
+  }).observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+  window.addEventListener('scroll', activeChapter, {passive: true});
   refresh();
 })();
