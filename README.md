@@ -1,6 +1,6 @@
 # Media Database
 
-Media Database catalogs movies, TV series, stand-up specials, and live concerts stored on your own drives. It scans your media folders, fetches IMDb metadata, and generates a local website where you can search, compare, and browse your collection.
+Media Database catalogs movies, TV series, stand-up specials, and live concerts stored on your own drives. It scans your media folders, fetches IMDb metadata, and generates a local website where you can search, browse, and [explore your collection in Insights](#collection-insights).
 
 > **[Try the live demo →](https://www.jasonwillems.com/sites/mediadatabase/output/)** — browse a hosted sample catalog with table & tile views, dark mode, and live filters.
 
@@ -30,7 +30,7 @@ Run `make run` for a normal indexing run, or `make` to see all available command
 - **Table and Tiles.** The table opens by default. Sort by a column or choose which columns to display. Tiles load as you scroll, support title, rating, and random sorting, and show a preview on hover. **Surprise Me** picks a title from your current results.
 - **Floating filters.** Once the regular filters scroll out of view, **Filters** opens a panel with a match-count preview. Apply your changes to jump to the first match, or cancel to keep your place. The site remembers your view and theme across catalog pages. Dark mode is the default.
 - **Title details.** Open a title to see its description, credits, IMDb link, and trailer when available. The detail view shows local media information and series episode lists, including resolution where it has been scanned. Compatible files can play in the browser.
-- **Insights.** Open `_output/insights.html` directly or choose Insights in the navigation bar. Explore release years, genres and languages, IMDb ratings, collaborations, runtimes and file formats. Select a chart, count or connection to see its titles. The dashboard uses saved metadata and cached posters. It describes the collection and does not track viewing or acquisition dates.
+- **[Insights](#collection-insights).** Explore release trends, audience ratings, and recurring collaborators. Select a chart or count to see the titles behind it.
 
 Select any screenshot to enlarge it.
 
@@ -45,6 +45,34 @@ Select any screenshot to enlarge it.
 ### Title details
 
 <a href="docs/images/movie-details.jpg"><img src="docs/images/movie-details.jpg" width="640" alt="Movie detail view with a poster, description, credits, trailer and IMDb links, and a local player"></a>
+
+## Collection Insights
+
+Choose **Insights** in the navigation bar or open `_output/insights.html` directly. The dashboard runs offline using saved metadata and cached posters. It describes the titles you own. Dates refer to releases and series premieres. The catalog doesn’t track when you acquired or watched a title.
+
+| Collection overview | Mobile, light mode |
+| --- | --- |
+| <a href="docs/images/insights-overview.jpg"><img src="docs/images/insights-overview.jpg" width="565" alt="Dashboard for 3,804 titles with a release timeline, decade shares and collection records"></a> | <a href="docs/images/insights-mobile.jpg"><img src="docs/images/insights-mobile.jpg" width="215" alt="Mobile dashboard in light mode showing collection totals and a peak of 215 releases in 2019"></a> |
+
+**Filters** recalculate all six sections together. Try narrowing the collection to movies from a particular decade, then explore the results.
+
+- **Which genres shaped each decade?** Select a cell in the genre chart to see the titles behind its percentage. To explore one year on the timeline, use the left and right arrows, Home, or End to choose a year and Enter to open it.
+- **Which highly rated titles flew under the radar?** Compare IMDb scores with vote counts in **Ratings**, then open a poster to see the title details.
+- **Who keeps working together?** In **People**, select a pair of co-stars or an actor and director to see their shared credits. Open a bridge title to see which groups it connects.
+- **How big is the collection?** Find the longest films, compare series by saved file count, or see which titles use a particular video codec, frame width, or file type.
+
+| IMDb ratings and poster selections | People and collaborations |
+| --- | --- |
+| <a href="docs/images/insights-ratings.jpg"><img src="docs/images/insights-ratings.jpg" width="390" alt="IMDb rating distribution and vote counts above poster rows for crowd favorites and lesser-known titles"></a> | <a href="docs/images/insights-people.jpg"><img src="docs/images/insights-people.jpg" width="390" alt="Cast and director rankings, recurring pairs, bridge titles and series creators"></a> |
+
+Every site build regenerates Insights, including indexing and metadata refreshes. With the virtual environment already installed, run `./mediadb/bin/python run.py --dry-run` to rebuild from saved JSON while the media drive is disconnected.
+
+### How Insights counts titles
+
+- **Editions and genres.** Each IMDb title ID counts once. Without an ID, the fallback is category, title, and release year. The first matching edition supplies the metadata. A series counts once by premiere year. Each genre gets one count per title, so genre totals can overlap.
+- **Ratings and credits.** Each rated title has equal weight. Director averages require at least five rated titles. Familiar faces and cast reunions use the first five saved cast credits. Actor–director pairs use the entire saved cast and require at least two shared titles. Credits match by name, so namesakes can be combined.
+- **Runtime and files.** Standalone titles use saved runtimes, with measured duration preferred for live music. Series runtimes vary in scope and are excluded. Series file counts include parts and specials. Technical charts use standalone titles with known values for each field.
+- **Bridges.** Titles connect through shared cast, director, or creator names. A bridge scores one point per pair of **other** titles that would lose every connecting path without it. If removing one title splits the group into two titles on one side and three on the other, its score is 2 × 3 = 6. An alternate route between the sides makes the score zero.
 
 ## Configuration and output
 
@@ -64,16 +92,6 @@ For each category, `max_assets` limits how many filesystem entries the indexer i
 Set `assets.live_music.location` to a concert directory to show the Live Music tab, and set `index_asset` to `true` to scan it. Use `Artist - Performance (Year)` filenames or map paths relative to that directory to artist names in `assets.live_music.artists`. The live music pages show the file duration measured by MediaInfo.
 
 ## Running and maintenance
-
-### How Insights counts titles
-
-Each matching IMDb title ID counts once. Without an ID, the fallback is category, title and release year. The first matching edition supplies the metadata. A series counts once by premiere year. Each genre gets one count per title, so genre totals can overlap. Recurring pairs require two or more titles with the same cast name and director. Credits are names only, so namesakes can be conflated.
-
-Every site build, including `./mediadb/bin/python run.py --dry-run`, regenerates the dashboard. Filters recalculate the charts locally. The release timeline supports Left, Right, Home and End to select a year, then Enter to see titles.
-
-IMDb averages give each rated title equal weight. Director averages require five rated titles. Familiar faces and cast reunions use the first five saved cast credits. Actor–director pairs use the entire saved cast. Runtime totals use saved minutes for standalone titles and measured duration for live music when available. Series runtimes vary in scope and are excluded. Series file counts include parts and specials. Technical charts use standalone titles with known values for each field.
-
-Titles connect through shared cast, director or creator names. A bridge scores one point per pair of **other** titles that would lose every connecting path without it. If removing a title splits its group into two titles on one side and three on the other, its score is 2 × 3 = 6. An alternate path between the sides makes the score zero. Filtering rebuilds the connections within the selection.
 
 ### Rebuilding and refreshing
 
