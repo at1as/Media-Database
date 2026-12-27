@@ -68,6 +68,14 @@ class SiteGenerator(object):
       return str(number)
 
   @staticmethod
+  def format_duration_filter(seconds):
+    if not isinstance(seconds, int) or seconds <= 0:
+      return ""
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+
+  @staticmethod
   def imdb_title_url(value):
     """Turn a saved IMDb title link into its canonical HTTPS URL."""
     if not isinstance(value, str):
@@ -114,7 +122,7 @@ class SiteGenerator(object):
     return (code.group() if code else primary), entries
 
   @staticmethod
-  def build_site(saved_movies, saved_series, saved_standup):
+  def build_site(saved_movies, saved_series, saved_standup, saved_live_music=None):
     """
       Generate static HTML files
     """
@@ -123,6 +131,8 @@ class SiteGenerator(object):
     saved_movies = SiteGenerator._filter_renderable_assets(saved_movies, 'movie')
     saved_series = SiteGenerator._filter_renderable_assets(saved_series, 'series')
     saved_standup = SiteGenerator._filter_renderable_assets(saved_standup, 'standup')
+    if saved_live_music is not None:
+      saved_live_music = SiteGenerator._filter_renderable_assets(saved_live_music, "live_music")
 
     num_movies = len(saved_movies)
     num_series = len(saved_series)
@@ -135,12 +145,20 @@ class SiteGenerator(object):
     os.makedirs("_output/images/movies", exist_ok=True)
     os.makedirs("_output/images/series", exist_ok=True)
     os.makedirs("_output/images/standup", exist_ok=True)
+    if saved_live_music is not None:
+      os.makedirs("_output/live-music", exist_ok=True)
+      os.makedirs("_output/images/live-music", exist_ok=True)
 
     # Output Environment for static html generation
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(["./_templates"]))
     env.filters['seasonnumber'] = SiteGenerator.season_filter
     env.filters['sanitize_title'] = SiteGenerator.sanitize_title_filter
+    env.globals.update(
+      number_of_movies=num_movies,
+      number_of_live_music=len(saved_live_music) if saved_live_music is not None else None,
+    )
     env.filters['format_number'] = SiteGenerator.format_number_filter
+    env.filters['format_duration'] = SiteGenerator.format_duration_filter
     env.filters['content_rating_parts'] = SiteGenerator.content_rating_parts
     env.filters['imdb_title_url'] = SiteGenerator.imdb_title_url
     env.filters['imdb_trailer_url'] = SiteGenerator.imdb_trailer_url
@@ -163,18 +181,25 @@ class SiteGenerator(object):
     SiteGenerator.build_movie_pages(saved_movies, movie_details, num_movies, num_series, num_standup, movie_location)
     SiteGenerator.build_series_pages(saved_series, series_details, num_movies, num_series, num_standup)
     SiteGenerator.build_standup_pages(saved_standup, standup_details, num_movies, num_series, num_standup, movie_location)
+    if saved_live_music is not None:
+      SiteGenerator.build_movies_index_page(movie_index, saved_live_music, num_series, num_standup, live_music=True)
+      SiteGenerator.build_movie_pages(
+        saved_live_music, movie_details, num_movies, num_series, num_standup, movie_location, live_music=True
+      )
 
 
   @staticmethod
-  def build_movies_index_page(movies_index, saved_movies, num_series, num_standup):
-    """ Movie Index Page """
+  def build_movies_index_page(movies_index, saved_movies, num_series, num_standup, *, live_music=False):
+    """Render the shared Movies and Live Music catalog."""
     movies_page = movies_index.render(
       movie_list = saved_movies,
       number_of_series = num_series,
-      number_of_standup = num_standup
+      number_of_standup = num_standup,
+      live_music = live_music
     )
 
-    with open("_output/index.html", "w") as f:
+    output = "_output/live-music.html" if live_music else "_output/index.html"
+    with open(output, "w") as f:
       f.write(movies_page)
 
 
@@ -218,16 +243,19 @@ class SiteGenerator(object):
 
 
   @staticmethod
-  def build_movie_pages(saved_movies, movie_details, num_movies, num_series, number_of_standup, movie_location):
-    """ Individual Movie Pages, one for each movie """
+  def build_movie_pages(saved_movies, movie_details, num_movies, num_series, number_of_standup, movie_location,
+                        *, live_music=False):
+    """Render the shared detail page for each movie or concert."""
+    category = "live-music" if live_music else "movies"
     for item in saved_movies:
-      output_dir = "_output/movies/%s(%s).html" %(SiteGenerator.sanitize_filename(saved_movies[item]['title']), saved_movies[item]['year'])
+      output_dir = "_output/%s/%s(%s).html" %(category, SiteGenerator.sanitize_filename(saved_movies[item]['title']), saved_movies[item]['year'])
       movie_page = movie_details.render(
         number_of_movies = num_movies,
         movie = saved_movies[item],
         number_of_series = num_series,
         number_of_standup = number_of_standup,
-        location = movie_location
+        location = movie_location,
+        live_music = live_music
       )
 
       with open(output_dir, "w") as f:

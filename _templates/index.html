@@ -1,8 +1,10 @@
+{% set catalog_dir = 'live-music' if live_music else 'movies' -%}
+{% set performer_label = 'Performers' if live_music else 'Cast' -%}
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>Local Movie Database</title>
+    <title>{{ 'Live Music' if live_music else 'Local Movie Database' }}</title>
     <script src="../_resources/js/theme.js"></script>
     <script src="../_resources/js/catalog_view.js"></script>
 
@@ -132,16 +134,19 @@
 
 			<div class="collapse navbar-collapse order-2 order-lg-0" id="navbarSupportedContent">
 				<ul class="navbar-nav mr-auto">
-					<li class="nav-item active">
-						<a class="nav-link active" href="./index.html">Movies
-             <span class="badge badge-secondary">
-                <span id="results_num" style="display:none">{{ movie_list|length }}</span>
-                <span id="mv_seperator" style="display:none"> / </span>
-                <span id="total_num">{{ movie_list|length }}</span>
+          <li class="nav-item{% if not live_music %} active{% endif %}">
+            <a class="nav-link{% if not live_music %} active{% endif %}" href="./index.html"{% if not live_music %} aria-current="page"{% endif %}>Movies
+              <span class="badge badge-secondary">
+                {% if live_music %}
+                  <span>{{ number_of_movies }}</span>
+                {% else %}
+                  <span id="results_num" style="display:none">{{ movie_list|length }}</span>
+                  <span id="mv_seperator" style="display:none"> / </span>
+                  <span id="total_num">{{ movie_list|length }}</span>
+                {% endif %}
               </span>
-							<span class="sr-only">(current)</span>
-						</a>
-					</li>
+            </a>
+          </li>
 					<li class="nav-item">
 						<a class="nav-link" href="./series.html">Series
               <span class="badge badge-secondary">
@@ -156,6 +161,7 @@
               </span>
 						</a>
 					</li>
+				{% include "live_music_nav.html" %}
 				</ul>
 			</div>
       {% include "navbar_utilities.html" %}
@@ -167,7 +173,7 @@
         <div class="filters-toolbar">
           <div class="filter-prefixed-control filter-search-control has-inline-clear">
             <span class="filter-prefix" aria-hidden="true">⌕</span>
-            <input class="filter-inline-input filter-title-input" id="title-search" type="search" placeholder="Search by title" spellcheck="false">
+            <input class="filter-inline-input filter-title-input" id="title-search" type="search" placeholder="{{ 'Search by artist or title' if live_music else 'Search by title' }}" spellcheck="false">
             <button type="button" class="filter-clear-btn" onclick="clear_filter('title-search')" aria-label="Clear title filter"><i class="fa fa-times-circle clear-filter"></i></button>
           </div>
           <div class="filters-results-summary">
@@ -236,10 +242,10 @@
 
             <div class="filter-card filter-card-half">
               <div class="filter-label-row">
-                <label for="cast-search" class="filter-label">Cast</label>
+                <label for="cast-search" class="filter-label">{{ performer_label }}</label>
               </div>
               <div class="filter-input-shell enhanced-filter-select loading">
-                <select class="enhanced-filter-select" id="cast-search" data-filter-type="cast" multiple placeholder="Any cast members"></select>
+                <select class="enhanced-filter-select" id="cast-search" data-filter-type="cast" multiple placeholder="{{ 'Any performers' if live_music else 'Any cast members' }}"></select>
               </div>
             </div>
 
@@ -299,7 +305,7 @@
             <div class="dropdown-item" onclick="handleDropdownItemClick('stars_data_checkbox', 'stars_data', event)">
               <div class="form-check">
                 <input class="form-check-input" type="checkbox" id="stars_data_checkbox" name="stars_data_checkbox" onclick="event.stopPropagation()" checked>
-                <label class="form-check-label" for="stars_data_checkbox" onclick="event.stopPropagation()">Cast</label>
+                <label class="form-check-label" for="stars_data_checkbox" onclick="event.stopPropagation()">{{ performer_label }}</label>
               </div>
             </div>
             <div class="dropdown-item" onclick="handleDropdownItemClick('director_data_checkbox', 'director_data', event)">
@@ -334,13 +340,15 @@
           <thead>
             <tr id="table_header">
               <th name="image_data" style="vertical-align:top;"><!-- Image --></th>
+              {% if live_music %}<th name="artist_data" data-sort="text">Artist</th>{% endif %}
               <th name="rating_data" style="vertical-align:top" data-sort="number">Rating</th>
               <th name="vote_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="number">Votes</th>
               <th style="vertical-align:top" data-sort="text">Title</th>
               <th name="year_data" style="vertical-align:top" data-sort="number">Year</th>
+              {% if live_music %}<th name="runtime_data" data-sort="number">File runtime</th>{% endif %}
               <th name="resolution_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Quality</th>
               <th name="genres_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Genres</th>
-              <th name="stars_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Cast</th>
+              <th name="stars_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">{{ performer_label }}</th>
               <th name="director_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="text">Director</th>
               <th name="languages_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="text">Languages</th>
             </tr>
@@ -349,10 +357,13 @@
             {% for movie in movie_list %}
               <tr class="movie-row">
                 <td name="image_data" class="vertical-row" style="text-align:center;">
-                  <a href="./movies/{{movie_list[movie].title|sanitize_title|urlencode}}({{movie_list[movie].year}}).html" data-title-details onclick="return open_details(event, this)">
-                    <img class="catalog-list-poster" width="200px" src="images/movies/{{movie_list[movie].file_metadata.filename|urlencode}}.png" loading="lazy"><!-- ' -->
+                  <a href="./{{ catalog_dir }}/{{movie_list[movie].title|sanitize_title|urlencode}}({{movie_list[movie].year}}).html" data-title-details onclick="return open_details(event, this)">
+                    <img class="catalog-list-poster" width="200px" src="images/{{ catalog_dir }}/{{movie_list[movie].file_metadata.filename|urlencode}}.png" loading="lazy"><!-- ' -->
                   </a>
                 </td>
+                {% if live_music %}
+                  <td name="artist_data" class="vertical-row font-weight-bold">{{ movie_list[movie].artist | default('', true) | e }}</td>
+                {% endif %}
                 <td name="rating_data" class="vertical-row" style="text-align:center">
                   {{ movie_list[movie].rating }}
                 </td>
@@ -360,9 +371,9 @@
                   {{ movie_list[movie].votes|format_number }}
                 </td>
                 {% set description = movie_list[movie].description | default('', true) | striptags %}
-                <td data-sort-key="{{ movie_list[movie].title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
+                <td name="title_data" data-sort-key="{{ movie_list[movie].title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
                   <a
-                    href="./movies/{{movie_list[movie].title|sanitize_title|urlencode}}({{movie_list[movie].year}}).html"
+                    href="./{{ catalog_dir }}/{{movie_list[movie].title|sanitize_title|urlencode}}({{movie_list[movie].year}}).html"
                     data-title-details onclick="return open_details(event, this)"
                     class="tooltip-info"
                   >
@@ -372,13 +383,17 @@
                 <td name="year_data" class="vertical-row">
                   {{ movie_list[movie].year }}
                 </td>
+                {% if live_music %}
+                  {% set duration = movie_list[movie].media.duration_seconds if movie_list[movie].media else none %}
+                  <td name="runtime_data" class="vertical-row" data-sort-key="{{ duration | default(0, true) }}">{{ duration | format_duration }}</td>
+                {% endif %}
                 <td name="resolution_data" class="hidden-sm hidden-xs vertical-row" style="text-align:center;">
                   <span class="badge badge-secondary">{{ movie_list[movie].media.resolution }}</span>
                 </td>
                 <td name="genres_data" class="hidden-sm hidden-xs vertical-row">
                   {{ movie_list[movie].genre|join(',<br>') }}
                 </td>
-                <td name="stars_data" class="hidden-sm hidden-xs vertical-row">
+                <td name="stars_data" class="hidden-sm hidden-xs vertical-row"{% if live_music %} data-performers="{{ movie_list[movie].stars | default([], true) | tojson | forceescape }}"{% endif %}>
                   {{ movie_list[movie].stars[:5] | join(',<br/>') }}
                 </td>
                 {% if movie_list[movie].director is string %}

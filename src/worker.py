@@ -52,28 +52,25 @@ class Worker():
             updated_before=None, refresh_priority=None):
     script_started = datetime.now()
 
+    categories = {"movies": "movie", "series": "series", "standup": "standup"}
+    if self.config["assets"].get("live_music", {}).get("location"):
+      categories["live_music"] = "live_music"
+
     if dry_run:
-      saved_movies  = self.write_scraped_data("movies", [])
-      saved_series  = self.write_scraped_data("series", [])
-      saved_standup = self.write_scraped_data("standup", [])
-      SiteGenerator.build_site(saved_movies, saved_series, saved_standup)
+      saved = [self.write_scraped_data(category, []) for category in categories]
     elif refresh_media_type:
       asset_type = self.normalize_refresh_media_type(refresh_media_type)
       count = self.validate_refresh_count(refresh_count)
 
       refreshed = self.refresh_saved_entries(asset_type, count, updated_before, refresh_priority)
       saved = [refreshed if category == asset_type else self.load_saved_assets(category)
-               for category in ("movies", "series", "standup")]
-      SiteGenerator.build_site(*saved)
+               for category in categories]
     else:
-      added_movies = self.fetch_new_files("movies", "movie")
-      added_series = self.fetch_new_files("series", "series")
-      added_standup = self.fetch_new_files("standup", "standup")
-      saved_movies = self.write_scraped_data("movies", added_movies)
-      saved_series = self.write_scraped_data("series", added_series)
-      saved_standup = self.write_scraped_data("standup", added_standup)
+      added = {category: self.fetch_new_files(category, mediatype)
+               for category, mediatype in categories.items()}
+      saved = [self.write_scraped_data(category, added[category]) for category in categories]
 
-      SiteGenerator.build_site(saved_movies, saved_series, saved_standup)
+    SiteGenerator.build_site(*saved)
 
     time_taken = (datetime.now() - script_started).seconds
     Message.success("Script completed after {} seconds\n".format(time_taken))
@@ -109,7 +106,7 @@ class Worker():
       return json.load(asset_feed)
 
   def asset_storage_key(self, base_path, asset):
-    if base_path == "movies" or base_path == "standup":
+    if base_path in ("movies", "standup", "live_music"):
       return asset['file_metadata']['filename']
 
     return asset['directory']['name']
@@ -380,7 +377,7 @@ class Worker():
 
     if self.config['assets'][base_path]['index_asset']:
       return self.compile_file_list(
-        self.config['assets'][base_path]['location'],
+        os.path.join(self.config['assets'][base_path]['location'], ""),
         self.config['assets'][base_path]['saved_data'],
         mediatype
       )
@@ -516,7 +513,7 @@ class Worker():
       imdb_source = self.config.get("imdb_source", "IMDB_SUGGEST")
       print("DEBUG: Using imdb_source='{}' for mediatype='{}'".format(imdb_source, mediatype))
 
-      if mediatype == "movie":
+      if mediatype in ("movie", "live_music"):
         try:
           movie_id_override = self.config["file_override"].get(file_details["relative_path"], None)
           if movie_id_override:
@@ -535,7 +532,7 @@ class Worker():
           file_attributes['file_metadata']['absolute_path'] = file_details['full_path']
           file_attributes['file_metadata']['relative_path'] = file_details['relative_path']
         except Exception as e:
-          Message.warn("Skipping movie '{}': {}".format(file_details['name'], e))
+          Message.warn("Skipping {} '{}': {}".format(mediatype, file_details['name'], e))
           continue
 
       elif mediatype == "series":
@@ -589,7 +586,15 @@ class Worker():
           Message.warn("Skipping {} '{}' due to incomplete metadata payload".format(mediatype, file_details['name']))
           continue
 
-        if mediatype == "movie" or mediatype == "standup":
+        if mediatype == "live_music":
+          artists = self.config["assets"]["live_music"].get("artists", {})
+          artist, separator, _ = file_details["name"].partition(" - ")
+          file_attributes["artist"] = artists.get(
+            file_details["relative_path"], artist.strip() if separator else ""
+          )
+          file_attributes["media"] = video_media_details(file_details["full_path"], include_duration=True) or {}
+
+        elif mediatype in ("movie", "standup"):
           file_attributes['media'] = video_media_details(file_details['full_path'])
 
         elif mediatype == "series":

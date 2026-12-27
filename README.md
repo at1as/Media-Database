@@ -1,6 +1,6 @@
 # Media Database
 
-Media Database catalogs movies, TV series, and stand-up specials stored on your own drives. It scans your media folders, fetches IMDb metadata, and generates a local website where you can search, compare, and browse your collection.
+Media Database catalogs movies, TV series, stand-up specials, and live concerts stored on your own drives. It scans your media folders, fetches IMDb metadata, and generates a local website where you can search, compare, and browse your collection.
 
 > **[Try the live demo →](https://www.jasonwillems.com/sites/mediadatabase/output/)** — browse a hosted sample catalog with table & tile views, dark mode, and live filters.
 
@@ -58,7 +58,9 @@ Select any screenshot to enlarge it.
 | `pause_time_sec` | Delay between IMDb lookups |
 | `imdb_source` | Scraper implementation |
 
-For each category, `max_assets` limits how many filesystem entries the indexer inspects and `max_assets_chunk` limits new lookup attempts in one run. The default saved catalogs are `_data/movie_data.json`, `_data/series_data.json`, and `_data/standup_data.json`. The generated pages are in `_output/`. Git ignores the local configuration, catalog data, and generated pages.
+For each category, `max_assets` limits how many filesystem entries the indexer inspects and `max_assets_chunk` limits new lookup attempts in one run. The default saved catalogs are `_data/movie_data.json`, `_data/series_data.json`, `_data/standup_data.json`, and `_data/live_music_data.json`. The generated pages are in `_output/`. Git ignores the local configuration, catalog data, and generated pages.
+
+Set `assets.live_music.location` to a concert directory to show the Live Music tab, and set `index_asset` to `true` to scan it. Use `Artist - Performance (Year)` filenames or map paths relative to that directory to artist names in `assets.live_music.artists`. The live music pages show the file duration measured by MediaInfo.
 
 ## Running and maintenance
 

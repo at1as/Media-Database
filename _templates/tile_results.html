@@ -15,9 +15,11 @@
         <span class="catalog-tile-no-poster" aria-hidden="true" hidden>No poster</span>
       </span>
       <span class="catalog-tile-caption">
+        {% if live_music %}<span class="catalog-tile-artist font-weight-bold" hidden></span>{% endif %}
         <span class="catalog-tile-title"></span>
         <span class="catalog-tile-meta">
           <span class="catalog-tile-year"></span>
+          {% if live_music %}<span class="catalog-tile-runtime" hidden></span>{% endif %}
           <span class="catalog-tile-rating">
             <span aria-hidden="true" class="rating-star">★</span>
             <span class="sr-only">IMDb rating</span>

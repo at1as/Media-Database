@@ -15,7 +15,10 @@ from lxml import html
 
 
 ROOT = Path(__file__).resolve().parent.parent
-INDEX_PAGES = {"movies": "index.html", "series": "series.html", "standup": "standup.html"}
+INDEX_PAGES = {
+  "movies": "index.html", "series": "series.html", "standup": "standup.html",
+  "live_music": "live-music.html",
+}
 
 
 class TestCatalogWorkflows(unittest.TestCase):
@@ -35,6 +38,7 @@ class TestCatalogWorkflows(unittest.TestCase):
       library.mkdir()
       self.libraries[category] = library
       settings["location"] = str(library) + "/"
+      settings["index_asset"] = True
 
     config_file = self.workspace / "conf.json"
     config_file.write_text(json.dumps(self.config))
@@ -61,7 +65,8 @@ class TestCatalogWorkflows(unittest.TestCase):
     track = SimpleNamespace(
       track_type="Video", format="AVC", width=1920, height=1080, bit_depth=8, bit_rate=1000000
     )
-    media_probe = patch("src.helpers.MediaInfo.parse", return_value=SimpleNamespace(tracks=[track]))
+    container = SimpleNamespace(track_type="General", duration=2597840)
+    media_probe = patch("src.helpers.MediaInfo.parse", return_value=SimpleNamespace(tracks=[container, track]))
     self.media_probe = media_probe.start()
     self.addCleanup(media_probe.stop)
 
@@ -113,7 +118,7 @@ class TestCatalogWorkflows(unittest.TestCase):
         self.add_media(category, name)
 
     self.run_cli("--count", "1")
-    self.assertEqual(self.scraper.call_count, 3)
+    self.assertEqual(self.scraper.call_count, len(expected))
     first_batch = {category: self.read_catalog(category) for category in expected}
     for category, records in first_batch.items():
       with self.subTest(category=category):
@@ -121,7 +126,7 @@ class TestCatalogWorkflows(unittest.TestCase):
         self.assertTrue(records.keys() <= expected[category])
 
     self.run_cli("--count", "1")
-    self.assertEqual(self.scraper.call_count, 6)
+    self.assertEqual(self.scraper.call_count, 2 * len(expected))
     for category, names in expected.items():
       with self.subTest(category=category):
         saved = self.read_catalog(category)
@@ -131,7 +136,7 @@ class TestCatalogWorkflows(unittest.TestCase):
 
     before = {category: self.catalog_path(category).read_bytes() for category in expected}
     self.run_cli("--count", "1")
-    self.assertEqual(self.scraper.call_count, 6)
+    self.assertEqual(self.scraper.call_count, 2 * len(expected))
     for category, payload in before.items():
       with self.subTest(category=category):
         self.assertEqual(self.catalog_path(category).read_bytes(), payload)
@@ -152,6 +157,45 @@ class TestCatalogWorkflows(unittest.TestCase):
     self.assertIn("IMDb timed out", output)
     self.assertEqual(catalog.read_bytes(), before)
     self.assertTrue((self.output / "movies" / "Saved Feature(2024).html").is_file())
+
+  def test_live_music_indexes_artist_and_file_runtime(self):
+    overrides = self.config["assets"]["live_music"]["artists"]
+    artist = "Headlining Band"
+    concert = self.add_media("live_music", "Festival Night (2024)")
+    overrides[concert.name] = artist
+    named = self.add_media("live_music", "Second Artist - Acoustics (2024)")
+    Path("conf.json").write_text(json.dumps(self.config))
+
+    self.run_cli()
+    catalog = self.read_catalog("live_music")
+    self.assertEqual(catalog[concert.stem]["artist"], artist)
+    self.assertEqual(catalog[named.stem]["artist"], "Second Artist")
+    self.assertEqual(catalog[concert.stem]["media"]["duration_seconds"], 2598)
+    self.assertEqual(catalog[concert.stem]["file_metadata"]["absolute_path"], str(concert))
+    self.poster.assert_any_call("https://example.test/poster.jpg", concert.stem, "live_music")
+
+    index = html.parse(str(self.output / "live-music.html"))
+    self.assertEqual(index.xpath("//a[@aria-current='page']/@href"), ["./live-music.html"])
+    self.assertEqual(index.xpath("normalize-space(//a[@aria-current='page']//span[@id='total_num'])"), "2")
+    self.assertEqual(index.xpath("normalize-space(//th[@name='artist_data'])"), "Artist")
+    self.assertEqual(index.xpath("normalize-space(//th[@name='stars_data'])"), "Performers")
+    self.assertEqual(index.xpath("//td[@name='runtime_data']/text()"), ["43:18", "43:18"])
+    for page in ("index.html", "series.html", "standup.html", "about.html"):
+      other = html.parse(str(self.output / page))
+      self.assertTrue(other.xpath("//nav//a[@href='./live-music.html']"), page)
+    detail = html.parse(str(self.output / "live-music" / "Festival Night(2024).html"))
+    self.assertEqual(detail.xpath("normalize-space(//p[contains(@class, 'artist-name')])"), artist)
+    self.assertEqual(detail.xpath("normalize-space(//span[@class='badge-runtime'])"), "File runtime 43:18")
+    self.assertIn("Performers", detail.xpath("//h3/text()"))
+    self.assertEqual(detail.xpath("//video/@src"), [str(concert)])
+
+  def test_existing_config_without_live_music_still_builds(self):
+    del self.config["assets"]["live_music"]
+    Path("conf.json").write_text(json.dumps(self.config))
+    self.run_cli("--dry-run")
+    self.assertFalse((self.output / "live-music.html").exists())
+    index = html.parse(str(self.output / "index.html"))
+    self.assertFalse(index.xpath("//nav//a[@href='./live-music.html']"))
 
   def test_dry_run_renders_saved_catalog_and_resolves_detail_links(self):
     names = {

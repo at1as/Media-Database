@@ -37,10 +37,13 @@ class Image(object):
       media_dir = "series"
     elif mediatype == "standup":
       media_dir = "standup"
+    elif mediatype == "live_music":
+      media_dir = "live-music"
 
     destination = Path("_output", "images", media_dir, name + ".png")
     temporary_path = None
     try:
+      destination.parent.mkdir(parents=True, exist_ok=True)
       with NamedTemporaryFile(dir=destination.parent, delete=False) as f:
         temporary_path = Path(f.name)
         img.decode_content = True

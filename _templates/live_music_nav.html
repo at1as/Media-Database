@@ -1,0 +1,15 @@
+{% if number_of_live_music is defined and number_of_live_music is not none %}
+  <li class="nav-item{% if live_music %} active{% endif %}">
+    <a class="nav-link{% if live_music %} active{% endif %}" href="./live-music.html"{% if live_music %} aria-current="page"{% endif %}>Live Music
+      <span class="badge badge-secondary">
+        {% if live_music %}
+          <span id="results_num" style="display:none">{{ number_of_live_music }}</span>
+          <span id="mv_seperator" style="display:none"> / </span>
+          <span id="total_num">{{ number_of_live_music }}</span>
+        {% else %}
+          <span>{{ number_of_live_music }}</span>
+        {% endif %}
+      </span>
+    </a>
+  </li>
+{% endif %}

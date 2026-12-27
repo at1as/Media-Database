@@ -227,7 +227,7 @@
       <!-- Left: Poster -->
       <div class="poster-section">
         <div id="poster-position-badge" class="poster-position-badge"></div>
-        <img src="../images/movies/{{movie.file_metadata.filename|urlencode}}.png" alt="{{movie.title}}">
+        <img src="../images/{{ 'live-music' if live_music else 'movies' }}/{{movie.file_metadata.filename|urlencode}}.png" alt="{{movie.title}}">
         {% with media = movie %}
           {% include "detail_actions.html" %}
         {% endwith %}
@@ -235,6 +235,9 @@
 
       <!-- Right: Details -->
       <div class="details-section">
+        {% if live_music and movie.artist %}
+        <p class="artist-name mb-2 font-weight-bold">{{ movie.artist | e }}</p>
+        {% endif %}
         <h2 class="title-title">{{movie.title}} ({{movie.year}})</h2>
 
         {% if movie.alternative_title %}
@@ -251,7 +254,10 @@
           {% with content_rating = movie.content_rating %}
             {% include "content_rating_badge.html" %}
           {% endwith %}
-          {% if movie.running_time %}
+          {% if live_music %}
+            {% set file_runtime = movie.media.duration_seconds | format_duration if movie.media else '' %}
+            {% if file_runtime %}<span class="badge-runtime">File runtime {{ file_runtime }}</span>{% endif %}
+          {% elif movie.running_time %}
             <span class="badge-runtime">{{movie.running_time}} mins</span>
           {% endif %}
           {% if movie.genre %}
@@ -280,11 +286,15 @@
         </div>
 
         <div class="info-block">
-          <h3>Cast</h3>
+          <h3>{{ 'Performers' if live_music else 'Cast' }}</h3>
           <div>
-            {% for item in movie.stars[:5] %}
-              {{item}}{% if not loop.last %}<br>{% endif %}
-            {% endfor %}
+            {% if live_music %}
+              {{ movie.stars | default([], true) | join(', ') | e }}
+            {% else %}
+              {% for item in movie.stars[:5] %}
+                {{item}}{% if not loop.last %}<br>{% endif %}
+              {% endfor %}
+            {% endif %}
           </div>
         </div>
 

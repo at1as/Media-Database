@@ -111,7 +111,7 @@ def get_filepath_from_dir(filepath):
       return files[0]
 
 
-def video_media_details(filepath):
+def video_media_details(filepath, *, include_duration=False):
   # Get media video dimensions info from file path
   if not filepath:
     return
@@ -165,6 +165,16 @@ def video_media_details(filepath):
 
   else:
     file_details["resolution"] = "{}x{}".format(video_track.width, video_track.height)
+
+  if include_duration:
+    container = next((track for track in media_info.tracks if track.track_type == "General"), None)
+    milliseconds = getattr(container, "duration", None) or getattr(video_track, "duration", None)
+    try:
+      duration_seconds = round(float(milliseconds) / 1000)
+    except (TypeError, ValueError, OverflowError):
+      duration_seconds = 0
+    if duration_seconds > 0:
+      file_details["duration_seconds"] = duration_seconds
 
   return file_details
 

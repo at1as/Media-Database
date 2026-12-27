@@ -20,6 +20,14 @@
       "index_asset"      : true,
       "max_assets"       : 9999,
       "max_assets_chunk" : 9999
+    },
+    "live_music" : {
+      "location"         : "",
+      "saved_data"       : "./_data/live_music_data.json",
+      "index_asset"      : false,
+      "max_assets"       : 9999,
+      "max_assets_chunk" : 9999,
+      "artists"          : {}
     }
   },
   "exclude_files"     : [

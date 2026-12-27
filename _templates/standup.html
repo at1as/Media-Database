@@ -156,6 +156,7 @@
               <span class="sr-only">(current)</span>
 						</a>
 					</li>
+				{% include "live_music_nav.html" %}
 				</ul>
 			</div>
       {% include "navbar_utilities.html" %}
@@ -360,7 +361,7 @@
                   {{ standup_list[standup].votes|format_number }}
                 </td>
                 {% set description = standup_list[standup].description | default('', true) | striptags %}
-                <td data-sort-key="{{ standup_list[standup].title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
+                <td name="title_data" data-sort-key="{{ standup_list[standup].title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
                   <a
                     href="./standup/{{standup_list[standup].title|sanitize_title|urlencode}}({{standup_list[standup].year}}).html"
                     data-title-details onclick="return open_details(event, this)"

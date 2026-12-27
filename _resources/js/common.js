@@ -191,6 +191,10 @@ function extract_cell_labels(cell) {
     return [];
   }
 
+  if (cell.dataset.performers) {
+    return JSON.parse(cell.dataset.performers).map(normalize_filter_label).filter(Boolean);
+  }
+
   const pills = cell.querySelectorAll('.genre-pill');
   const labels = pills.length
     ? Array.from(pills, pill => pill.textContent)
@@ -1041,7 +1045,7 @@ function initialize_enhanced_filter_selects() {
               hideSelected: config.hideSelected,
               maxItems: null,
               maxOptions: null, // Remove limit on number of options displayed
-              placeholder: config.placeholder,
+              placeholder: select.getAttribute('placeholder') || config.placeholder,
               searchField: ['text'],
               refreshThrottle: 0,
               plugins: {
@@ -1145,14 +1149,17 @@ function match_movie_rows(rows) {
   });
 
   return rows.filter(function(row, index) {
-    var rating_cell   = row.cells[1] ? row.cells[1].innerHTML.toLowerCase() : '';
-    var vote_cell     = row.cells[2] ? row.cells[2].innerHTML.toLowerCase().replace(/\,/g, '') : '';
-    var title_cell    = (row.cells[3] && row.cells[3].children[0]) ? row.cells[3].children[0].textContent.trim().toLowerCase() : '';
-    var year_cell     = row.cells[4] ? row.cells[4].innerHTML.toLowerCase() : '';
-    var genre_cell_element = row.cells[6];
-    var cast_cell_element = row.cells[7];
-    var director_cell_element = row.cells[8];
-    var language_cell_element = row.cells[9];
+    const cells = row.cells;
+    const rating_cell = cells.namedItem('rating_data').textContent.trim().toLowerCase();
+    const vote_cell = cells.namedItem('vote_data').textContent.trim().replace(/,/g, '').toLowerCase();
+    const title_cell = (row.querySelector('.catalog-title-cell')?.dataset.sortKey || '').trim().toLowerCase();
+    const artist = cells.namedItem('artist_data')?.textContent.trim().toLowerCase();
+    const titleSearchText = artist ? title_cell + ' ' + artist : title_cell;
+    const year_cell = cells.namedItem('year_data').textContent.trim();
+    const genre_cell_element = cells.namedItem('genres_data');
+    const cast_cell_element = cells.namedItem('stars_data');
+    const director_cell_element = cells.namedItem('director_data');
+    const language_cell_element = cells.namedItem('languages_data');
 
     if (filter_debug_enabled() && index < 5 && (genre_values.length > 0 || language_values.length > 0)) {
       log_filter_debug('match_movie_rows:row_sample', {
@@ -1173,7 +1180,7 @@ function match_movie_rows(rows) {
     if (vote_query !== '' && (vote_cell === '' || vote_cell === 'none' || vote_cell.trim() === 'none' || parseFloat(vote_cell) < parseFloat(vote_query))) {
       return false;
     }
-    if (!title_match(title_query, title_cell) && !title_match(title_query, remove_diacritics(title_cell)) && title_query !== '') {
+    if (!title_match(title_query, titleSearchText) && !title_match(title_query, remove_diacritics(titleSearchText)) && title_query !== '') {
       return false;
     }
     if (year_min_query !== '' && year_cell !== '' && (parseInt(year_cell) < parseInt(year_min_query))) {
@@ -1794,6 +1801,14 @@ function append_catalog_tiles() {
 
     link.href = tableLink.href;
     card.querySelector('.catalog-tile-title').textContent = title;
+    const artist = card.querySelector('.catalog-tile-artist');
+    const runtime = card.querySelector('.catalog-tile-runtime');
+    if (artist && runtime) {
+      artist.textContent = row.cells.namedItem('artist_data').textContent.trim();
+      artist.hidden = !artist.textContent;
+      runtime.textContent = row.cells.namedItem('runtime_data').textContent.trim();
+      runtime.hidden = !runtime.textContent;
+    }
     card.querySelector('.catalog-tile-year').textContent = row.querySelector('[name="year_data"]').textContent.trim();
     if (rating) {
       card.querySelector('.catalog-tile-score').textContent = rating;
