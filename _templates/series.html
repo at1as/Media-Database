@@ -360,7 +360,7 @@
             {% for series in series_list %}
               <tr class="movie-row">
                 <td name="image_data" class="vertical-row" style="text-align:center;">
-                  <a href="./series/{{series_list[series].title|sanitize_title|urlencode}}({{series_list[series].year[0:4]}}).html" data-title-details onclick="return open_details(event, this)">
+                  <a href="./series/{{series_list[series].detail_file|urlencode}}" data-title-details onclick="return open_details(event, this)">
                     <img class="catalog-list-poster" width="200px" src="images/series/{{series_list[series].directory.name|urlencode}}.png" loading="lazy"><!-- ' -->
                   </a>
                 </td>
@@ -373,7 +373,7 @@
                 {% set description = series_list[series].description | default('', true) | striptags %}
                 <td data-sort-key="{{ series_list[series].title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
                   <a
-                    href="./series/{{series_list[series].title|sanitize_title|urlencode}}({{series_list[series].year[0:4]}}).html"
+                    href="./series/{{series_list[series].detail_file|urlencode}}"
                     data-title-details onclick="return open_details(event, this)"
                     class="tooltip-info"
                     data-placement="right"

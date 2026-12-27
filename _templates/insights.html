@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collection insights · Media Database</title>
+  <script src="../_resources/js/theme.js"></script>
+  <link rel="stylesheet" href="../_resources/css/common.css">
+  <link rel="stylesheet" href="../_resources/css/insights.css">
+  <script defer src="../_resources/js/insights.js"></script>
+  <script defer src="../_resources/js/insights_view.js"></script>
+</head>
+<body>
+{% set categories = {'movies':'Movies', 'series':'Series', 'standup':'Standup'} %}
+{% if number_of_live_music is not none %}{% set _ = categories.update({'live-music':'Live Music'}) %}{% endif %}
+{% macro icon(path) -%}
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ path }}"/></svg>
+{%- endmacro %}
+<nav aria-label="Catalog">
+  <div>
+    <button id="menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navbarSupportedContent">{{ icon('M3 6h18M3 12h18M3 18h18') }}</button>
+    <div id="navbarSupportedContent">
+      {% for key, label in categories.items() %}
+      <a class="nav-link" href="./{{ 'index' if key == 'movies' else key }}.html">{{ label }}</a>
+      {% endfor %}
+    </div>
+    {% include "navbar_utilities.html" %}
+  </div>
+</nav>
+<main>
+  <header>
+    <h1>Collection insights</h1>
+    <button id="guide">{{ icon('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2M12 17h.01') }} How it works</button>
+    <div aria-live="polite"><button id="total"></button> <span>·</span> Watch history isn’t tracked</div>
+  </header>
+  <div class="toolbar">
+    <div id="scopes" role="group" aria-label="Media type">
+      <button value="" aria-pressed="true">All media</button>
+      {% for key, label in categories.items() %}<button value="{{ key }}" aria-pressed="false">{{ label }}</button>{% endfor %}
+    </div>
+    <select id="scope" aria-label="Media type">
+      <option value="">All media</option>
+      {% for key, label in categories.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    </select>
+    <label class="search">{{ icon('M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5') }}
+      <input type="search" id="title-search" aria-label="Search by title or artist" placeholder="Search by title or artist" spellcheck="false">
+    </label>
+    <button id="filters-button" aria-expanded="false" aria-controls="advanced">{{ icon('M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0') }}Filters</button>
+  </div>
+  <div id="advanced" hidden>
+    <label>Min rating<input id="rating-search" type="number" min="1" max="10" step="0.1" placeholder="Any"></label>
+    <label>Min votes<input id="vote-search" inputmode="numeric" placeholder="Any"></label>
+    <label>From<input id="year-min-search" type="number" placeholder="Year"></label>
+    <label>To<input id="year-max-search" type="number" placeholder="Year"></label>
+    <div id="facets"></div>
+  </div>
+  <div id="active"></div>
+  <noscript>Enable JavaScript to explore the saved catalog offline.</noscript>
+  <p id="empty" hidden>No titles match. Try a different search or clear the filters.</p>
+  <div class="panels" hidden>
+    <section id="genres">
+      <h2>{{ icon('M4 5h16M4 12h12M4 19h7') }}Genres</h2>
+      <p>Each title counts once per genre.</p>
+      <div class="chart"></div>
+    </section>
+    <section id="decades">
+      <h2>{{ icon('M3 3v18h18M8 16v-4M13 16V5M18 16V9') }}Release decades</h2>
+      <p>Series count once, by premiere year.</p>
+      <div class="chart"></div>
+    </section>
+    <section id="pairs">
+      <h2>{{ icon('M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7M18 15q4 1 4 5v1') }}Actor–director pairs</h2>
+      <p>Shared titles with the same two credited names.</p>
+      <div class="chart"></div>
+    </section>
+    <section id="bridges">
+      <h2>{{ icon('M7 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M22 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M22 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M7 12h5l5-7M12 12l5 7') }}Bridge titles</h2>
+      <p>Other title pairs disconnected if this title were removed. <button id="example">Example</button></p>
+      <div class="chart"></div>
+    </section>
+  </div>
+  <footer>Credits match by name. Different people with the same name may appear connected.</footer>
+</main>
+<dialog aria-labelledby="dialog-title">
+  <div class="dialog-head"><button id="back" aria-label="Back to all results">←</button><h2 id="dialog-title"></h2>
+    <button id="close" aria-label="Close" autofocus>×</button>
+  </div>
+  <div id="content"></div>
+</dialog>
+<template id="method">
+  <h3>What makes a bridge?</h3>
+  <p>Two titles connect when they share a cast member, director or creator, even across roles. A bridge is the only route between groups. Its score counts pairs of other titles that would lose all routes to each other.</p>
+  <div class="diagram"><span>A · B<small>Alex</small></span>──<strong>Bridge<small>Alex + Jo</small></strong>──<span>C · D<small>Jo</small></span></div>
+  <p>Alex appears in A and B. Jo appears in C and D. Only the bridge features both. Without it, A–C, A–D, B–C and B–D lose contact. The score is <strong>2 × 2 = 4</strong>. Another route between the groups would make it zero.</p>
+  <h3>What counts?</h3>
+  <p>These are owned titles in the saved catalog. Filters recalculate every chart and connection. Editions with the same IMDb ID count once, using the first matching record. Without an ID we match on category, title and year.</p>
+  <p>Pairs need at least two titles. We use all saved cast and performer credits and actual directors. Creators only contribute to bridges. Missing credits add no links. Names ignore case and extra spaces. Namesakes cannot be distinguished, and a name isn’t paired with itself.</p>
+  <p>Use || between alternative title searches. Multiple choices must all match. With a “To” year, a series must have ended by then. Equal counts are ordered alphabetically.</p>
+</template>
+<script id="catalog" type="application/json">{{ rows | tojson }}</script>
+</body>
+</html>

@@ -196,6 +196,31 @@ class TestCatalogWorkflows(unittest.TestCase):
     self.assertFalse((self.output / "live-music.html").exists())
     index = html.parse(str(self.output / "index.html"))
     self.assertFalse(index.xpath("//nav//a[@href='./live-music.html']"))
+    insights = html.parse(str(self.output / "insights.html"))
+    self.assertFalse(insights.xpath("//nav//a[@href='./live-music.html']"))
+    self.assertEqual(json.loads(insights.xpath("string(//script[@id='catalog'])")), [])
+
+  def test_insights_links_follow_title_collisions_without_exposing_file_paths(self):
+    records = {}
+    for key in ("first", "second"):
+      records[key] = {
+        **self.metadata("Same: Name #1", 2024), "director": None, "genre": None,
+        "stars": ["A </script> credit"] if key == "first" else None,
+        "file_metadata": {"filename": key, "absolute_path": "/private/library/" + key},
+      }
+    self.catalog_path("movies").write_text(json.dumps(records))
+    self.run_cli("--dry-run")
+    for page in [*INDEX_PAGES.values(), "about.html"]:
+      self.assertTrue(html.parse(str(self.output / page)).xpath("//nav//a[@href='./insights.html']"))
+    page = (self.output / "insights.html").read_text()
+    self.assertNotIn("/private/library/", page)
+    rows = json.loads(html.fromstring(page).xpath("string(//script[@id='catalog'])"))
+    self.assertEqual(rows[0]["stars"], ["A </script> credit"])
+    self.assertEqual(rows[1]["stars"], [])
+    self.assertNotEqual(rows[0]["href"], rows[1]["href"])
+    for row, key in zip(rows, records):
+      detail = html.parse(str(self.output / unquote(row["href"])))
+      self.assertIn(key, detail.xpath("string(//*[@id='data-retrieved'])"))
 
   def test_live_music_refresh_requires_a_configured_catalog(self):
     settings = self.config["assets"].pop("live_music")

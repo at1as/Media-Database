@@ -350,7 +350,7 @@
             {% for standup in standup_list %}
               <tr class="movie-row">
                 <td name="image_data" class="vertical-row" style="text-align:center;">
-                  <a href="./standup/{{standup_list[standup].title|sanitize_title|urlencode}}({{standup_list[standup].year}}).html" data-title-details onclick="return open_details(event, this)">
+                  <a href="./standup/{{standup_list[standup].detail_file|urlencode}}" data-title-details onclick="return open_details(event, this)">
                     <img class="catalog-list-poster" width="200px" src="images/standup/{{standup_list[standup].file_metadata.filename|urlencode}}.png" loading="lazy"><!-- ' -->
                   </a>
                 </td>
@@ -363,7 +363,7 @@
                 {% set description = standup_list[standup].description | default('', true) | striptags %}
                 <td name="title_data" data-sort-key="{{ standup_list[standup].title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
                   <a
-                    href="./standup/{{standup_list[standup].title|sanitize_title|urlencode}}({{standup_list[standup].year}}).html"
+                    href="./standup/{{standup_list[standup].detail_file|urlencode}}"
                     data-title-details onclick="return open_details(event, this)"
                     class="tooltip-info"
                   >

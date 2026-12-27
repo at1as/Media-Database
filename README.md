@@ -30,6 +30,7 @@ Run `make run` for a normal indexing run, or `make` to see all available command
 - **Table and Tiles.** The table opens by default. Sort by a column or choose which columns to display. Tiles load as you scroll, support title, rating, and random sorting, and show a preview on hover. **Surprise Me** picks a title from your current results.
 - **Floating filters.** Once the regular filters scroll out of view, **Filters** opens a panel with a match-count preview. Apply your changes to jump to the first match, or cancel to keep your place. The site remembers your view and theme across catalog pages. Dark mode is the default.
 - **Title details.** Open a title to see its description, credits, IMDb link, and trailer when available. The detail view shows local media information and series episode lists, including resolution where it has been scanned. Compatible files can play in the browser.
+- **Insights.** Open `_output/insights.html` directly or choose Insights in the navigation bar. Filter your owned titles, then select any bar, pair or bridge to see the contributing titles. The page uses local resources and saved metadata only. It does not track viewing.
 
 Select any screenshot to enlarge it.
 
@@ -64,6 +65,14 @@ Set `assets.live_music.location` to a concert directory to show the Live Music t
 
 ## Running and maintenance
 
+### How Insights counts titles
+
+Each matching IMDb title ID counts once. Without an ID, the fallback is category, title and release year. The first matching edition supplies the metadata. A series counts once by premiere year. Each genre gets one count per title, so genre totals can overlap. Recurring pairs require two or more titles with the same cast name and director. Credits are names only, so namesakes can be conflated.
+
+Titles connect through shared cast, director or creator names. A bridge scores one point per pair of **other** titles that would lose every connecting path without it. If removing a title splits its group into two titles on one side and three on the other, its score is 2 × 3 = 6. An alternate path between the sides makes the score zero. Filtering rebuilds the connections within the selection.
+
+### Rebuilding and refreshing
+
 Rebuild the site from the saved catalog without fetching new metadata.
 
 ```bash
@@ -93,7 +102,7 @@ Reuse the same cutoff across batches. Only records checked or retrieved strictly
 
 Each cutoff run saves the time and outcome of each attempt, so unchanged, failed, and mismatched lookups don’t hold up future batches. Use a newer cutoff to retry them. Movie and Live Music refreshes use the saved IMDb ID and preserve saved media paths, file details, and fuller metadata. `info_retrieved` advances when improved metadata is saved.
 
-Run the test suite with `make test`.
+Run the test suite with `make test`. With Node.js installed, it also compares the browser’s Insights calculations against a direct Python implementation on fixtures and a seeded catalog.
 
 Remove a saved record when you want the indexer to look up the title again.
 

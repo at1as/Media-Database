@@ -2029,6 +2029,18 @@ th{
   gap: 0.25rem;
 }
 
+.insights-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  margin-right: 14px;
+  color: #c3d3e4;
+  font: 600 15px system-ui, sans-serif;
+}
+.insights-link:is(:hover, :focus-visible, [aria-current]) {
+  color: #81bfff;
+}
 .navbar-about {
   display: grid;
   place-items: center;

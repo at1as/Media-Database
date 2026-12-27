@@ -29,7 +29,7 @@
     const toggle = document.getElementById('darkModeToggle');
     if (toggle) {
       toggle.checked = dark;
-      document.querySelectorAll('#navbarSupportedContent a.nav-link, .navbar-about').forEach(link => {
+      document.querySelectorAll('#navbarSupportedContent a.nav-link, .navbar-about, .insights-link').forEach(link => {
         const destination = new URL(link.href);
         if (isFile || !storageAvailable) {
           destination.searchParams.set('dark', dark ? '1' : '0');

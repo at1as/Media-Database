@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime
 from . import helpers
+from .insights import insight_rows
 import jinja2
 import re
 import os
@@ -28,10 +29,27 @@ class SiteGenerator(object):
 
   @staticmethod
   def _filter_renderable_assets(saved_assets, mediatype):
-    return {
-      key: value for key, value in saved_assets.items()
-      if SiteGenerator._asset_is_renderable(value, mediatype)
-    }
+    result = {}
+    filenames = Counter()
+    for key, value in saved_assets.items():
+      if not SiteGenerator._asset_is_renderable(value, mediatype):
+        continue
+      # Older entries can have null lists or a single credit. Don't edit the saved data.
+      row = dict(value)
+      row.setdefault("media", {})
+      for field in ("stars", "genre", "director", "creator", "languages"):
+        data = row.get(field)
+        row[field] = [data] if isinstance(data, str) and data else data or []
+      if mediatype == "series":
+        row["year"] = str(row["year"])
+      # Even different IMDb titles can have the same sanitized title and year.
+      year = row["year"][:4] if mediatype == "series" else row["year"]
+      stem = f"{SiteGenerator.sanitize_filename(row['title'])}({year})"
+      filenames[stem.casefold()] += 1
+      number = filenames[stem.casefold()]
+      row["detail_file"] = f"{stem}.{number}.html" if number > 1 else f"{stem}.html"
+      result[key] = row
+    return result
 
   @staticmethod
   def sanitize_filename(title):
@@ -181,6 +199,13 @@ class SiteGenerator(object):
     SiteGenerator.build_movies_index_page(movie_index, saved_movies, num_series, num_standup)
     SiteGenerator.build_series_index_page(series_index, saved_series, num_movies, num_standup)
     SiteGenerator.build_standup_index_page(standup_index, saved_standup, num_series, num_movies)
+    catalogs = {"movies": saved_movies, "series": saved_series, "standup": saved_standup}
+    if saved_live_music is not None:
+      catalogs["live-music"] = saved_live_music
+    rows = insight_rows(catalogs, SiteGenerator.imdb_title_url)
+    env.get_template("insights.html").stream(rows=list(rows), insights_current=True).dump(
+      "_output/insights.html", encoding="utf-8"
+    )
 
     # Instance Pages
     SiteGenerator.build_about_page(about, num_movies, num_series, num_standup)
@@ -254,7 +279,7 @@ class SiteGenerator(object):
     """Render the shared detail page for each movie or concert."""
     category = "live-music" if live_music else "movies"
     for item in saved_movies:
-      output_dir = "_output/%s/%s(%s).html" %(category, SiteGenerator.sanitize_filename(saved_movies[item]['title']), saved_movies[item]['year'])
+      output_dir = os.path.join("_output", category, saved_movies[item]["detail_file"])
       movie_page = movie_details.render(
         number_of_movies = num_movies,
         movie = saved_movies[item],
@@ -272,7 +297,7 @@ class SiteGenerator(object):
   def build_series_pages(saved_series, series_details, num_movies, num_series, num_standup):
     """ Individual Series Pages, one for each movie """
     for item in saved_series:
-      output_dir = "_output/series/%s(%s).html" %(SiteGenerator.sanitize_filename(saved_series[item]['title']), saved_series[item]['year'][0:4])
+      output_dir = os.path.join("_output", "series", saved_series[item]["detail_file"])
       series_page = series_details.render(
         number_of_series = num_series,
         series = saved_series[item],
@@ -287,7 +312,7 @@ class SiteGenerator(object):
   def build_standup_pages(saved_standup, standup_details, num_movies, num_series, number_of_standup, standup_location):
     """ Individual Standup Pages, one for each standup """
     for item in saved_standup:
-      output_dir = "_output/standup/%s(%s).html" %(SiteGenerator.sanitize_filename(saved_standup[item]['title']), saved_standup[item]['year'])
+      output_dir = os.path.join("_output", "standup", saved_standup[item]["detail_file"])
       standup_page = standup_details.render(
         standup = saved_standup[item],
         number_of_movies = num_movies,
