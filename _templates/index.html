@@ -173,7 +173,7 @@
         <div class="filters-toolbar">
           <div class="filter-prefixed-control filter-search-control has-inline-clear">
             <span class="filter-prefix" aria-hidden="true">⌕</span>
-            <input class="filter-inline-input filter-title-input" id="title-search" type="search" placeholder="{{ 'Search by artist or title' if live_music else 'Search by title' }}" spellcheck="false">
+            <input class="filter-inline-input filter-title-input" id="title-search" aria-label="{{ 'Search by artist or title' if live_music else 'Search by title' }}" type="search" placeholder="{{ 'Search by artist or title' if live_music else 'Search by title' }}" spellcheck="false">
             <button type="button" class="filter-clear-btn" onclick="clear_filter('title-search')" aria-label="Clear title filter"><i class="fa fa-times-circle clear-filter"></i></button>
           </div>
           <div class="filters-results-summary">
@@ -200,7 +200,7 @@
             <div class="filter-card filter-card-half filter-card-inline-group">
               <div class="filter-prefixed-control filter-prefixed-control-rating">
                 <span class="filter-prefix" aria-hidden="true"><span class="filter-prefix-star">★</span> MIN RATING</span>
-                <select class="native-filter-select filter-inline-input" id="rating-search" data-filter-type="rating"></select>
+                <select class="native-filter-select filter-inline-input" id="rating-search" aria-label="Minimum IMDb rating" data-filter-type="rating"></select>
               </div>
               <div class="filter-prefixed-control filter-prefixed-control-votes has-inline-clear">
                 <span class="filter-prefix" aria-hidden="true">MIN VOTES</span>
@@ -212,11 +212,11 @@
             <div class="filter-card filter-card-half filter-card-inline-group">
               <div class="filter-prefixed-control">
                 <span class="filter-prefix" aria-hidden="true">From</span>
-                <select class="native-filter-select filter-inline-input" id="year-min-search" data-filter-type="year"></select>
+                <select class="native-filter-select filter-inline-input" id="year-min-search" aria-label="From year" data-filter-type="year"></select>
               </div>
               <div class="filter-prefixed-control">
                 <span class="filter-prefix" aria-hidden="true">To</span>
-                <select class="native-filter-select filter-inline-input" id="year-max-search" data-filter-type="year"></select>
+                <select class="native-filter-select filter-inline-input" id="year-max-search" aria-label="To year" data-filter-type="year"></select>
               </div>
             </div>
 
@@ -393,20 +393,20 @@
                 <td name="genres_data" class="hidden-sm hidden-xs vertical-row">
                   {{ movie_list[movie].genre|join(',<br>') }}
                 </td>
-                <td name="stars_data" class="hidden-sm hidden-xs vertical-row"{% if live_music %} data-performers="{{ movie_list[movie].stars | default([], true) | tojson | forceescape }}"{% endif %}>
+                <td name="stars_data" data-performers="{{ (movie_list[movie].stars if live_music else movie_list[movie].stars[:5]) | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row">
                   {{ movie_list[movie].stars[:5] | join(',<br/>') }}
                 </td>
                 {% if movie_list[movie].director is string %}
                   <!-- legacy code for when only one director was listed -->
-                  <td name="director_data" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                  <td name="director_data" data-performers="{{ movie_list[movie].director | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
                     {{ movie_list[movie].director }}
                   </td>
                 {% else %}
-                  <td name="director_data" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                  <td name="director_data" data-performers="{{ movie_list[movie].director | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
                     {{ movie_list[movie].director | join(',<br>') }}
                   </td>
                 {% endif %}
-                <td name="languages_data" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                <td name="languages_data" data-performers="{{ movie_list[movie].languages | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
                   {%if movie_list[movie].languages is iterable %}
                   {{ movie_list[movie].languages | join(', ') }}
                   {% endif %}

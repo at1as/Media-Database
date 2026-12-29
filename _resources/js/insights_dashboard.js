@@ -14,6 +14,10 @@ function renderDashboard(rows, stats, ui) {
     return b;
   }
 
+  function describeMetric(control, metric) {
+    control.setAttribute('aria-label', control.getAttribute('aria-label') + ', ' + metric);
+  }
+
   function card(id, title, note, available = true) {
     const panel = $('#' + id);
     panel.hidden = !available;
@@ -164,6 +168,7 @@ function renderDashboard(rows, stats, ui) {
     const lead = parts[0];
     const center = open(lead.label, lead.titles, null);
     center.append(el('strong', percent(lead.count, rows.length)), el('small', lead.label));
+    describeMetric(center, percent(lead.count, rows.length));
     circle.append(center);
     const ends = [];
     let angle = 0;
@@ -216,6 +221,7 @@ function renderDashboard(rows, stats, ui) {
   function ranked(e, back, metric = format(e.count)) {
     const b = open(e.label, e.titles, e.label, 'ranked', back);
     b.append(el('b', metric));
+    if (metric !== format(e.count)) describeMetric(b, metric);
     return b;
   }
 
@@ -303,6 +309,7 @@ function renderDashboard(rows, stats, ui) {
       const elite = d.rated.filter(t => t.rating >= 8);
       const summary = open('Rated 8 or higher', elite, null, 'highlight');
       summary.append(el('strong', percent(elite.length, d.rated.length)), el('span', 'rated 8 or higher'));
+      describeMetric(summary, percent(elite.length, d.rated.length));
       summary.disabled = !elite.length;
       dist.append(summary);
       histogram(dist, d.ratingBands, 'rating');
@@ -331,6 +338,7 @@ function renderDashboard(rows, stats, ui) {
       const link = titleLink(t);
       link.className = 'feature';
       link.replaceChildren(poster(t), el('strong', t.title), el('small', caption(t)));
+      describeMetric(link, caption(t));
       rail.append(link);
     }
     parent.append(head, el('p', note), rail);
@@ -363,6 +371,7 @@ function renderDashboard(rows, stats, ui) {
       const days = Math.floor(d.seconds / 86400);
       highlight.append(el('strong', days ? format(days) + (days === 1 ? ' day' : ' days') : duration(d.seconds)),
         el('span', (days ? '+ ' + duration(d.seconds % 86400) + ' ' : '') + 'across ' + total(d.timed.length)));
+      describeMetric(highlight, duration(d.seconds));
       runtimes.append(highlight);
       histogram(runtimes, d.lengths, 'minutes');
     }
@@ -370,6 +379,7 @@ function renderDashboard(rows, stats, ui) {
     for (const t of d.timed.slice(0, 5)) {
       const link = titleLink(t);
       link.lastChild.textContent = duration(t.seconds);
+      describeMetric(link, duration(t.seconds));
       longest.append(link);
     }
     const shows = card('episodes', '', '', d.files);

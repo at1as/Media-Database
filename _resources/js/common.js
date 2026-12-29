@@ -10,33 +10,11 @@ function get_filter_field_value(field_id) {
     return '';
   }
 
-  if (field.multiple && !field.tomselect) {
+  if (field.multiple) {
     return get_filter_field_values(field_id).join(', ');
   }
-
   if (field.tomselect) {
-    function normalize_select_value(value) {
-      return String(value || '').replace(/\s\(\d+\)$/, '');
-    }
-
-    function normalize_select_values(values) {
-      if (Array.isArray(values)) {
-        return values.map(normalize_select_value).join(', ');
-      }
-
-      if (field.multiple) {
-        return String(values || '')
-          .split(',')
-          .map(function(part) { return normalize_select_value(part.trim()); })
-          .filter(function(part) { return part !== ''; })
-          .join(', ');
-      }
-
-      return normalize_select_value(values);
-    }
-
-    var select_value = field.tomselect.getValue();
-    return normalize_select_values(select_value);
+    return field.tomselect.getValue() || '';
   }
 
   return field.value || '';
@@ -50,7 +28,7 @@ function get_filter_field_values(field_id) {
 
   if (field.tomselect && field.multiple) {
     return (field.tomselect.items || []).map(function(value) {
-      return String(value || '').replace(/\s\(\d+\)$/, '').trim();
+      return String(value || '').trim();
     }).filter(function(value) {
       return value !== '';
     });
@@ -192,7 +170,7 @@ function extract_cell_labels(cell) {
   }
 
   if (cell.dataset.performers) {
-    return JSON.parse(cell.dataset.performers).map(normalize_filter_label).filter(Boolean);
+    return [].concat(JSON.parse(cell.dataset.performers)).map(normalize_filter_label).filter(Boolean);
   }
 
   const pills = cell.querySelectorAll('.genre-pill');
@@ -822,6 +800,18 @@ function format_selected_year_options() {
   });
 }
 
+function year_range(text, series) {
+  const years = text.match(/\d{4}/g) || [];
+  if (!years.length) return null;
+  return {min: Number(years[0]), max: series ? (Number(years[1]) || null) : Number(years[0])};
+}
+
+function meets_vote_minimum(text, minimum) {
+  if (minimum === '') return true;
+  const votes = text.trim().replace(/,/g, '');
+  return votes !== '' && Number.isFinite(Number(votes)) && Number(votes) >= Number(minimum);
+}
+
 function collect_visible_year_range_values() {
   var results_table = document.getElementById('results');
   var rows = results_table ? results_table.querySelectorAll('tbody tr') : [];
@@ -838,35 +828,8 @@ function collect_visible_year_range_values() {
       return;
     }
 
-    var year_text = (year_cell.textContent || '').trim();
-    var matches = year_text.match(/\d{4}/g) || [];
-
-    if (matches.length === 0) {
-      return;
-    }
-
-    if (table_type === 'series') {
-      var start_year = parseInt(matches[0], 10);
-      var end_year = null;
-
-      if (matches.length > 1) {
-        end_year = parseInt(matches[1], 10);
-      } else if (year_text.indexOf('-') === -1) {
-        end_year = start_year;
-      }
-
-      ranges.push({
-        min: start_year,
-        max: end_year
-      });
-      return;
-    }
-
-    var year_value = parseInt(matches[0], 10);
-    ranges.push({
-      min: year_value,
-      max: year_value
-    });
+    const range = year_range(year_cell.textContent, table_type === 'series');
+    if (range) ranges.push(range);
   });
 
   return ranges;
@@ -966,6 +929,11 @@ function clear_tom_select_search_state(tom_select) {
   tom_select.inputState();
 }
 
+function use_native_filter(select) {
+  select.classList.add('form-control');
+  select.addEventListener('change', trigger_page_search);
+}
+
 function initialize_enhanced_filter_selects() {
   var rating_select = document.getElementById('rating-search');
   if (rating_select) {
@@ -1031,91 +999,97 @@ function initialize_enhanced_filter_selects() {
               .sort((a, b) => a.localeCompare(b));
             populate_select_options(select, values, false);
             if (typeof TomSelect === 'undefined') {
-              select.classList.add('form-control');
-              select.addEventListener('change', trigger_page_search);
-              if (shell) {
-                shell.classList.remove('loading');
-              }
+              use_native_filter(select);
               return;
             }
 
-            new TomSelect(select, {
-              allowEmptyOption: true,
-              create: false,
-              hideSelected: config.hideSelected,
-              maxItems: null,
-              maxOptions: null, // Remove limit on number of options displayed
-              placeholder: select.getAttribute('placeholder') || config.placeholder,
-              searchField: ['text'],
-              refreshThrottle: 0,
-              plugins: {
-                remove_button: {
-                  title: 'Remove'
+            // The constructor can hide the input and insert a wrapper before throwing.
+            const parent = select.parentNode;
+            const children = Array.from(parent.childNodes);
+            const backup = select.cloneNode(true);
+            const label = select.labels?.[0];
+            try {
+              new TomSelect(select, {
+                allowEmptyOption: true,
+                create: false,
+                hideSelected: config.hideSelected,
+                maxItems: null,
+                maxOptions: null, // Remove limit on number of options displayed
+                placeholder: select.getAttribute('placeholder') || config.placeholder,
+                searchField: ['text'],
+                refreshThrottle: 0,
+                plugins: {
+                  remove_button: {
+                    title: 'Remove'
+                  },
+                  no_active_items: {}
                 },
-                no_active_items: {}
-              },
-              render: {
-                option: function(data, escape) {
-                  var option_label = escape(data.text || '');
+                render: {
+                  option: function(data, escape) {
+                    var option_label = escape(data.text || '');
 
-                  if (typeof data.count === 'number') {
-                    option_label += ' <span class="filter-option-count">(' + escape(String(data.count)) + ')</span>';
+                    if (typeof data.count === 'number') {
+                      option_label += ' <span class="filter-option-count">(' + escape(String(data.count)) + ')</span>';
+                    }
+
+                    return '<div>' + option_label + '</div>';
+                  },
+                  item: function(data, escape) {
+                    return '<div>' + escape(data.text || '') + '</div>';
                   }
-
-                  return '<div>' + option_label + '</div>';
                 },
-                item: function(data, escape) {
-                  return '<div>' + escape(data.text || '') + '</div>';
+                onDropdownOpen: function() {
+                  refresh_filter_select_for_visible_rows(config.id);
+                  this.setTextboxValue('');
+                  this.refreshOptions(false);
+                  position_filter_dialog_dropdown(this);
+                },
+                onFocus: function() {
+                  clear_tom_select_search_state(this);
+                  this.refreshOptions(false);
+                },
+                onBlur: function() {
+                  clear_tom_select_search_state(this);
+                  this.refreshOptions(false);
+                },
+                onDropdownClose: function() {
+                  this.dropdown.classList.remove('filter-dropdown-above');
+                  this.dropdown_content.style.removeProperty('max-height');
+                  clear_tom_select_search_state(this);
+                  this.refreshOptions(false);
+                },
+                onItemAdd: function() {
+                  clear_tom_select_search_state(this);
+                },
+                onChange: function() {
+                  log_filter_debug('tomselect:onChange', {
+                    field_id: config.id,
+                    getValue: this.getValue(),
+                    items: this.items ? this.items.slice() : [],
+                    selected_texts: (this.items || []).map(function(value) {
+                      var option = this.options[value];
+                      return option ? option.text : null;
+                    }, this)
+                  });
+                  trigger_page_search();
+                  refresh_filter_select_for_visible_rows(config.id);
+                  position_filter_dialog_dropdown(this);
                 }
-              },
-        onDropdownOpen: function() {
-          refresh_filter_select_for_visible_rows(config.id);
-          this.setTextboxValue('');
-          this.refreshOptions(false);
-          position_filter_dialog_dropdown(this);
-        },
-        onFocus: function() {
-          clear_tom_select_search_state(this);
-          this.refreshOptions(false);
-        },
-        onBlur: function() {
-          clear_tom_select_search_state(this);
-          this.refreshOptions(false);
-        },
-        onDropdownClose: function() {
-          this.dropdown.classList.remove('filter-dropdown-above');
-          this.dropdown_content.style.removeProperty('max-height');
-          clear_tom_select_search_state(this);
-          this.refreshOptions(false);
-        },
-        onItemAdd: function() {
-          clear_tom_select_search_state(this);
-        },
-        onChange: function() {
-          log_filter_debug('tomselect:onChange', {
-            field_id: config.id,
-            getValue: this.getValue(),
-            items: this.items ? this.items.slice() : [],
-            selected_texts: (this.items || []).map(function(value) {
-              var option = this.options[value];
-              return option ? option.text : null;
-            }, this)
-          });
-          trigger_page_search();
-          refresh_filter_select_for_visible_rows(config.id);
-          position_filter_dialog_dropdown(this);
-        }
-      });
-
-      if (shell) {
-        shell.classList.remove('loading');
-      }
-    } catch (error) {
-      console.error('Error initializing TomSelect for', config.id, error);
-      if (shell) {
-        shell.classList.remove('loading');
-      }
-    }
+              });
+            } catch (error) {
+              try {
+                select.tomselect?.destroy?.();
+              } catch {
+                // A partially initialized instance may not support destroy yet.
+              }
+              parent.replaceChildren(...children.map(node => node === select ? backup : node));
+              if (label) label.htmlFor = backup.id;
+              use_native_filter(backup);
+              console.warn('Using native filter for', config.id, error);
+            }
+          } finally {
+            shell?.classList.remove('loading');
+          }
         }, 0); // Small delay to allow UI to update
       }
     });
@@ -1151,7 +1125,7 @@ function match_movie_rows(rows) {
   return rows.filter(function(row, index) {
     const cells = row.cells;
     const rating_cell = cells.namedItem('rating_data').textContent.trim().toLowerCase();
-    const vote_cell = cells.namedItem('vote_data').textContent.trim().replace(/,/g, '').toLowerCase();
+    const vote_cell = cells.namedItem('vote_data').textContent;
     const title_cell = (row.querySelector('.catalog-title-cell')?.dataset.sortKey || '').trim().toLowerCase();
     const artist = cells.namedItem('artist_data')?.textContent.trim().toLowerCase();
     const titleSearchText = artist ? title_cell + ' ' + artist : title_cell;
@@ -1177,7 +1151,7 @@ function match_movie_rows(rows) {
     if (rating_query !== '' && (rating_cell === '' || rating_cell === 'none' || rating_cell.trim() === 'none' || isNaN(rating_numeric) || rating_numeric < parseFloat(rating_query))) {
       return false;
     }
-    if (vote_query !== '' && (vote_cell === '' || vote_cell === 'none' || vote_cell.trim() === 'none' || parseFloat(vote_cell) < parseFloat(vote_query))) {
+    if (!meets_vote_minimum(vote_cell, vote_query)) {
       return false;
     }
     if (!title_match(title_query, titleSearchText) && !title_match(title_query, remove_diacritics(titleSearchText)) && title_query !== '') {
@@ -1232,10 +1206,9 @@ function match_series_rows(rows) {
 
   return rows.filter(function(row, index) {
     var rating_cell     = row.cells[1].innerHTML.toLowerCase();
-    var vote_cell       = row.cells[2].innerHTML.toLowerCase().replace(/\,/g, '');
+    var vote_cell       = row.cells[2].textContent;
     var title_cell      = row.cells[3].children[0].textContent.trim().toLowerCase();
-    var start_year_cell = row.cells[4].innerHTML.trim().substring(0,4).toLowerCase().trim();
-    var end_year_cell   = row.cells[4].innerHTML.trim().substring(5,9).toLowerCase().trim();
+    const years = year_range(row.cells[4].textContent, true);
     var genre_cell      = row.cells[5];
     var cast_cell_element = row.cells[6];
     var language_cell   = row.cells[7];
@@ -1257,18 +1230,14 @@ function match_series_rows(rows) {
     if (rating_query !== '' && (rating_cell === '' || rating_cell === 'none' || rating_cell.trim() === 'none' || isNaN(rating_numeric) || rating_numeric < parseFloat(rating_query))) {
       return false;
     }
-    if (vote_query !== '' && (vote_cell === '' || vote_cell === 'none' || vote_cell.trim() === 'none' || parseFloat(vote_cell) < parseFloat(vote_query))) {
+    if (!meets_vote_minimum(vote_cell, vote_query)) {
       return false;
     }
     if (!title_match(title_query, title_cell) && !title_match(title_query, remove_diacritics(title_cell)) && title_query !== '') {
       return false;
     }
-    if (year_min_query !== '' && start_year_cell !== '' && (parseInt(start_year_cell) < parseInt(year_min_query))) {
-      return false;
-    }
-    if (year_max_query !== '' && ((end_year_cell === '') || (end_year_cell !== '' && (parseInt(end_year_cell) > parseInt(year_max_query))))) {
-      return false;
-    }
+    if (year_min_query && (!years || years.min < Number(year_min_query))) return false;
+    if (year_max_query && (years?.max == null || years.max > Number(year_max_query))) return false;
     if (genre_values.length > 0 && !selected_values_in_list(genre_values, genre_cell)) {
         return false;
     }
@@ -1445,7 +1414,7 @@ function remove_diacritics(str) {
     {'base':'z','letters':/[\u007A\u24E9\uFF5A\u017A\u1E91\u017C\u017E\u1E93\u1E95\u01B6\u0225\u0240\u2C6C\uA763]/g},
     {'base':'1/2','letters':/[\xBD]/g},
     {'base':'1/4','letters':/[\xBC]/g},
-    {'base':'1/3','letters':/[\xBE]/g},
+    {'base':'3/4','letters':/[\xBE]/g},
     {'base':'2','letters':/[\xB2]/g},
     {'base':'3','letters':/[\xB3]/g},
     {'base':'"','letters':/[\xAB\xBB]/g}
@@ -1486,12 +1455,23 @@ function open_details(event, opener, link = opener) {
   return false;
 }
 
+const modalBackground = new Set();
+
 function show_details(link, opener) {
   modalOpener = opener;
   modalScrollPosition = window.scrollY;
   document.body.style.top = '-' + modalScrollPosition + 'px';
   document.body.classList.add('modal-open');
-  document.getElementById('backdrop').style.display = '';
+  const backdrop = document.getElementById('backdrop');
+  backdrop.style.display = '';
+  for (let child = backdrop; child !== document.body; child = child.parentElement) {
+    for (const sibling of child.parentElement.children) {
+      if (sibling !== child && !sibling.inert) {
+        sibling.inert = true;
+        modalBackground.add(sibling);
+      }
+    }
+  }
   if (typeof $ !== 'undefined' && $.fn.tooltip) {
     $('[data-toggle="tooltip"]').tooltip('hide');
   }
@@ -1556,6 +1536,8 @@ function close_details() {
   document.body.classList.remove('modal-open');
   document.body.style.top = '';
   window.scrollTo(0, modalScrollPosition);
+  for (const node of modalBackground) node.inert = false;
+  modalBackground.clear();
   modalOpener.focus({preventScroll: true});
   modalOpener = null;
   modalLink = null;

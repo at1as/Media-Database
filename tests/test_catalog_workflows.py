@@ -345,3 +345,151 @@ class TestCatalogWorkflows(unittest.TestCase):
           self.assertEqual(detail.xpath("//span[contains(@class, 'episode-resolution')]/text()"), ["1080p"])
         else:
           self.assertEqual(detail.xpath("//video/@src"), [str(video_paths[category])])
+
+  def test_nested_videos_and_sidecars_respect_raw_and_new_limits(self):
+    from src.worker import Worker
+    worker = Worker()
+    catalog = self.catalog_path("movies")
+    catalog.write_text("{}")
+    root = self.libraries["movies"]
+    entries = ["._Movie.mp4", "mp4", "Movie.MP4", "Feature", "Short"]
+    for name in entries[:3]:
+      (root / name).touch()
+    for name, video in zip(entries[3:], ["Film.mov", "Extra.ts"]):
+      folder = root / name
+      folder.mkdir()
+      for filename in ("Cover.jpg", "._" + video, video):
+        (folder / filename).touch()
+    listing = os.listdir
+    with patch("os.listdir", side_effect=lambda path: entries if path == root else sorted(listing(path))):
+      def pending(limit=None):
+        return [item["relative_path"] for item in worker.get_file_list(root, catalog, "movie", limit)]
+      self.assertEqual(pending(1), ["Movie.MP4"])
+      self.assertEqual(pending(), ["Movie.MP4", "Feature/Film.mov", "Short/Extra.ts"])
+      worker.config["assets"]["movies"]["max_assets"] = 2
+      self.assertEqual(pending(), [])
+
+  def test_trailer_path_remains_an_override_while_episodes_use_series_directory(self):
+    name = "Test (2024)"
+    episode = self.add_media("series", name)
+    episode.rename(episode.with_suffix(".MP4"))
+    (episode.parent / "._copy.mp4").touch()
+    (episode.parent.parent / "trailer.mp4").touch()
+    key = name + "/trailer.mp4"
+    self.config["file_override"][key] = "tt9990000"
+    Path("conf.json").write_text(json.dumps(self.config))
+    self.run_cli()
+    self.scraper.assert_called_with("IMDB_SUGGEST", name, "tt9990000")
+    item = self.read_catalog("series")[name]
+    self.assertEqual(item["directory"]["relative_path"], key)
+    self.assertEqual(list(item["episodes"][0]), [episode.stem])
+
+  def test_unreadable_season_does_not_erase_other_seasons(self):
+    from src.helpers import get_nested_directory_contents
+    root = self.libraries["series"]
+    for n in [10, 3, 2]:
+      season = root / str(n)
+      season.mkdir()
+      (season / f"E{n}.mKv").touch()
+    listing = os.listdir
+    def list_season(path):
+      if Path(path).name == "3":
+        raise PermissionError("offline")
+      return listing(path)
+    with patch("os.listdir", side_effect=list_season), patch("src.helpers.Message.warn") as warn:
+      self.assertEqual([list(group) for group in get_nested_directory_contents(root, ["MKV"])],
+                       [["E2"], ["E10"]])
+      self.assertIn("offline", warn.call_args.args[0])
+      with self.assertRaises(PermissionError):
+        get_nested_directory_contents(root, ["MKV"], strict=True)
+
+  def test_partial_video_probe_keeps_known_fields(self):
+    from src.helpers import video_media_details
+    track = self.media_probe.return_value.tracks[1]
+    track.width = track.bit_rate = None
+    details = video_media_details("sample.mov")
+    self.assertEqual(details["format"], "AVC")
+    self.assertIsNone(details["resolution"])
+    self.assertIsNone(details["bit_rate"])
+    track.bit_rate = "1500000 / 2500000"
+    self.assertEqual(video_media_details("sample.mov")["bit_rate"], "1500.0 kbps")
+
+  def test_cli_reports_actionable_failures(self):
+    config = Path("conf.json")
+    config.unlink()
+    with self.assertRaisesRegex(SystemExit, "Missing conf.json"):
+      self.run_cli()
+    config.write_text("{")
+    with self.assertRaisesRegex(SystemExit, "Invalid JSON"):
+      self.run_cli()
+    for key in ("max_assets", "max_assets_chunk"):
+      self.config["assets"]["movies"][key] = -1
+      config.write_text(json.dumps(self.config))
+      with self.assertRaisesRegex(SystemExit, key):
+        self.run_cli()
+      self.config["assets"]["movies"][key] = 5
+    config.write_text(json.dumps(self.config))
+    library = self.libraries["movies"]
+    library.rmdir()
+    with self.assertRaisesRegex(SystemExit, "Cannot read movies directory"):
+      self.run_cli()
+    library.mkdir()
+    self.add_media("movies", "Example")
+    self.config["imdb_source"] = "IMDBV1"
+    config.write_text(json.dumps(self.config))
+    with self.assertRaisesRegex(SystemExit, "saved URL"):
+      self.run_cli()
+    self.scraper.assert_not_called()
+
+  def test_manual_migrations_only_stage_changes(self):
+    import subprocess
+    def invoke(tool, *args, success=True):
+      result = subprocess.run([sys.executable, "-B", ROOT / "scripts" / (tool + ".py"), *args],
+                              capture_output=True, text=True)
+      self.assertEqual(result.returncode == 0, success, result.stderr)
+    def read(path):
+      return json.loads(Path(path).read_text())
+
+    movies = {"A": {"filename": "A", "info_retrieved": "2024-01-01"},
+              "B": {"filename": "B", "info_retrieved": "2023-03-02"}}
+    self.add_media("movies", "A")
+    (self.libraries["movies"] / "B").mkdir()
+    self.catalog_path("movies").write_text(json.dumps(movies))
+    invoke("delete_oldest", "-1", success=False)
+    self.assertFalse(Path("temp-deleted").exists())
+    invoke("delete_oldest", "1")
+    invoke("delete_oldest", "2", success=False)
+    self.assertEqual(read("temp-deleted"), {"A": movies["A"]})
+    invoke("migrate_extensions")
+    staged = read("tmp-file_extension-migration")
+    self.assertEqual(staged["A"]["extension"], "mp4")
+    self.assertIsNone(staged["B"]["extension"])
+    self.assertEqual(self.read_catalog("movies"), movies)
+    staged["A"]["width"] = 640
+    self.catalog_path("movies").write_text(json.dumps(staged))
+    with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+      runpy.run_path(str(ROOT / "scripts/movie_metadata_backfill.py"), run_name="__main__")
+    self.assertEqual(read("tmp-file")["A"]["media"]["width"], 1920)
+    self.assertNotIn("width", read("tmp-file")["A"])
+    self.assertEqual(read("tmp-file")["B"], staged["B"])
+    self.assertEqual(self.read_catalog("movies"), staged)
+
+    series = {"Present": {"filename": "Present"}, "Gone": {"directory": {"name": "Absent"},
+                                                            "episodes": [{"Saved": {}}]}}
+    self.add_media("series", "Present")
+    self.catalog_path("series").write_text(json.dumps(series))
+    invoke("series_directory_object_backfill")
+    self.assertEqual(read("tmp-series-schema-change")["Gone"], series["Gone"])
+    self.assertEqual(read("tmp-series-schema-change")["Present"]["directory"]["name"], "Present")
+    with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+      runpy.run_path(str(ROOT / "scripts/episode_list_backfill.py"), run_name="__main__")
+    self.assertEqual(read("tmp-file-series")["Gone"], series["Gone"])
+    self.assertIn("Present S02E01", read("tmp-file-series")["Present"]["episodes"][0])
+    self.assertEqual(self.read_catalog("series"), series)
+
+    library = self.libraries["movies"].rename("Films & shorts")
+    self.config["assets"]["movies"]["location"] = str(library)
+    Path("conf.json").write_text(json.dumps(self.config))
+    invoke("site_symlinks")
+    invoke("site_symlinks", success=False)
+    self.assertTrue(Path("Movies").samefile(library))

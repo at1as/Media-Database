@@ -12,6 +12,12 @@ from src.worker import Worker
 
 class TestSeriesCreators(unittest.TestCase):
 
+  @patch('src.scrapers.imdb_suggest.get_series_creators', return_value=[])
+  def test_known_same_year_end_is_distinct_from_unknown_end(self, _):
+    self.assertEqual(self.scraper.get_series_details(None, None)["year"], "2025")
+    self.detail["year_end"] = 2025
+    self.assertEqual(self.scraper.get_series_details(None, None)["year"], "2025-2025")
+
   def setUp(self):
     with patch('src.scrapers.imdb_suggest.verify_config_file', return_value={'pause_time_sec': 0}):
       self.scraper = Scraper('IMDB_SUGGEST', 'Example Series', foreign_id='tt1234567')
