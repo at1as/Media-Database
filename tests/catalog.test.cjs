@@ -12,20 +12,21 @@ function filters(fields) {
 }
 
 function series(year, votes = '2,000') {
-  const cells = [{}, {innerHTML: '7'}, {textContent: votes},
-    {children: [{textContent: 'Room ¾'}]}, {textContent: year}];
-  return {cells, querySelector: () => cells[4]};
+  const cells = {rating_data: {textContent: '7'}, vote_data: {textContent: votes},
+    year_data: {textContent: year}, namedItem(name) { return this[name]; }};
+  return {cells, querySelector: selector => selector === '.catalog-title-cell'
+    ? {dataset: {sortKey: 'Room ¾'}} : cells.year_data};
 }
 
 test('series vote thresholds distinguish unknown, zero and comma-formatted counts', () => {
   const rows = [' ', 'None', 'NaN', '1234x', '0', '1,000'].map(v => series('2024', v));
   const threshold = {value: '1,000'};
-  const {match_series_rows} = filters({'vote-search': threshold});
-  assert.deepEqual(match_series_rows(rows), rows.slice(-1));
+  const ui = filters({'vote-search': threshold});
+  assert.deepEqual(ui.match_catalog_rows(rows, 'series'), rows.slice(-1));
   threshold.value = '0';
-  assert.deepEqual(match_series_rows(rows), rows.slice(-2));
+  assert.deepEqual(ui.match_catalog_rows(rows, 'series'), rows.slice(-2));
   threshold.value = '';
-  assert.deepEqual(match_series_rows(rows), rows);
+  assert.deepEqual(ui.match_catalog_rows(rows, 'series'), rows);
 });
 
 test('series To counts and matches require a known end including same-year runs', () => {
@@ -33,15 +34,15 @@ test('series To counts and matches require a known end including same-year runs'
   const results = {querySelector: () => true, querySelectorAll: () => rows};
   const ui = filters({results, 'year-max-search': {value: '2020'}});
   assert.equal(ui.build_year_option_counts(['2020']).max['2020'], 2);
-  assert.deepEqual(ui.match_series_rows(rows), rows.slice(2, 4));
+  assert.deepEqual(ui.match_catalog_rows(rows, 'series'), rows.slice(2, 4));
 });
 
 test('title search normalizes three quarters', () => {
   const field = {value: '3/4'};
   const ui = filters({'title-search': field});
-  assert.equal(ui.match_series_rows([series('2017')]).length, 1);
+  assert.equal(ui.match_catalog_rows([series('2017')], 'series').length, 1);
   field.value = '1/3';
-  assert.equal(ui.match_series_rows([series('2017')]).length, 0);
+  assert.equal(ui.match_catalog_rows([series('2017')], 'series').length, 0);
 });
 
 test('structured names survive enhanced and native selection intact', () => {
@@ -49,13 +50,24 @@ test('structured names survive enhanced and native selection intact', () => {
   const field = {multiple: true, tomselect: {items}};
   const ui = filters({'cast-search': field});
   const row = series('2024');
-  row.cells[6] = {dataset: {performers: JSON.stringify(items)}};
-  assert.equal(ui.match_series_rows([row]).length, 1);
+  row.cells.stars_data = {dataset: {performers: JSON.stringify(items)}};
+  assert.equal(ui.match_catalog_rows([row], 'series').length, 1);
   delete field.tomselect;
   field.selectedOptions = items.map(value => ({value}));
-  assert.equal(ui.match_series_rows([row]).length, 1);
+  assert.equal(ui.match_catalog_rows([row], 'series').length, 1);
   field.selectedOptions = [{value: 'Smith'}];
-  assert.equal(ui.match_series_rows([row]).length, 0);
+  assert.equal(ui.match_catalog_rows([row], 'series').length, 0);
+});
+
+test('the shared matcher uses artist and director for standalone entries', () => {
+  const row = series('2020');
+  row.cells.artist_data = {textContent: 'Zoë'};
+  row.cells.director_data = {dataset: {performers: '["Director, Jr."]'}};
+  const field = {value: 'Director, Jr.'};
+  const ui = filters({'title-search': {value: 'zoe'}, 'director-search': field});
+  assert.deepEqual(ui.match_catalog_rows([row], 'movie'), [row]);
+  field.value = 'Director';
+  assert.deepEqual(ui.match_catalog_rows([row], 'movie'), []);
 });
 
 test('Insights includes alternate editions once per ID for each candidate', () => {

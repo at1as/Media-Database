@@ -68,10 +68,8 @@ function update_clear_button_visibility(field_id) {
   if (clear_btn) {
     if (field.value.trim() === '') {
       clear_btn.style.display = 'none';
-      field.parentElement.classList.remove('has-clear-visible');
     } else {
       clear_btn.style.display = 'flex';
-      field.parentElement.classList.add('has-clear-visible');
     }
   }
 }
@@ -79,10 +77,8 @@ function update_clear_button_visibility(field_id) {
 function setup_search_clear_buttons() {
   var search_inputs = document.querySelectorAll('.filter-title-input, #vote-search');
   search_inputs.forEach(function(input) {
-    // Set initial visibility
-    update_clear_button_visibility(input.id);
+      update_clear_button_visibility(input.id);
 
-    // Add input event listener
     input.addEventListener('input', function() {
       update_clear_button_visibility(input.id);
       trigger_page_search();
@@ -114,7 +110,7 @@ function trigger_page_search() {
   }
 
   const rows = Array.from(document.querySelectorAll('#results tbody tr'));
-  const matches = new Set(tableType === 'series' ? match_series_rows(rows) : match_movie_rows(rows));
+  const matches = new Set(match_catalog_rows(rows, tableType));
   if (draftFilterRows !== null) {
     draftFilterRows = matches;
     update_filter_dialog_count(matches.size);
@@ -469,7 +465,6 @@ function update_results_count_display(count) {
   var total_count = document.getElementById('total_num');
   var count_spacer = document.getElementById('mv_seperator');
   var page_current_count = document.getElementById('page_results_num');
-  var page_total_count = document.getElementById('page_total_num');
   var page_count_spacer = document.getElementById('page_mv_seperator');
 
   if (current_count) {
@@ -506,9 +501,6 @@ function update_results_count_display(count) {
     page_count_spacer.style.display = show_filtered_count ? '' : 'none';
   }
 
-  if (page_total_count) {
-    page_total_count.innerHTML = total_value;
-  }
 
   var page_results_summary = document.querySelector('.filters-results-summary');
   if (page_results_summary) {
@@ -577,16 +569,8 @@ function initialize_vote_filter_input() {
   });
 }
 
-function populate_select_options(select, values, include_empty_option) {
-  var is_multiple = select.multiple;
+function populate_select_options(select, values) {
   select.innerHTML = '';
-  if (is_multiple) {
-    select.multiple = true;
-  }
-  if (include_empty_option) {
-    select.appendChild(new Option('', ''));
-  }
-
   values.forEach(function(value) {
     select.appendChild(new Option(value, value));
   });
@@ -950,7 +934,6 @@ function initialize_enhanced_filter_selects() {
     format_selected_rating_option();
   }
 
-  var year_values = collect_year_values();
   ['year-min-search', 'year-max-search'].forEach(function(field_id) {
     var year_select = document.getElementById(field_id);
     if (year_select) {
@@ -959,7 +942,6 @@ function initialize_enhanced_filter_selects() {
           var previous_max = document.getElementById('year-max-search') ? document.getElementById('year-max-search').value : '';
           trigger_page_search();
           var refreshed_max = refresh_year_select_options();
-          format_selected_year_options();
 
           if (field_id === 'year-min-search' && previous_max !== refreshed_max) {
             trigger_page_search();
@@ -973,16 +955,15 @@ function initialize_enhanced_filter_selects() {
   });
 
   refresh_year_select_options();
-  format_selected_year_options();
 
   // Initialize enhanced selects asynchronously to prevent UI blocking
   setTimeout(function() {
     [
-      { id: 'genre-search', placeholder: 'Any genres', hideSelected: true, refreshOnOpen: true },
-      { id: 'language-search', placeholder: 'Any languages', hideSelected: true, refreshOnOpen: true },
-      { id: 'director-search', placeholder: 'Any directors', hideSelected: true, refreshOnOpen: true },
-      { id: 'creator-search', placeholder: 'Any creators', hideSelected: true, refreshOnOpen: true },
-      { id: 'cast-search', placeholder: 'Any cast members', hideSelected: true, refreshOnOpen: true }
+      { id: 'genre-search', placeholder: 'Any genres' },
+      { id: 'language-search', placeholder: 'Any languages' },
+      { id: 'director-search', placeholder: 'Any directors' },
+      { id: 'creator-search', placeholder: 'Any creators' },
+      { id: 'cast-search', placeholder: 'Any cast members' }
     ].forEach(function(config) {
       var select = document.getElementById(config.id);
       if (select && !select.tomselect) {
@@ -997,7 +978,7 @@ function initialize_enhanced_filter_selects() {
             var cell_name = get_filter_option_cell_name(config.id);
             var values = Array.from(collect_table_value_counts(cell_name).values(), option => option.value)
               .sort((a, b) => a.localeCompare(b));
-            populate_select_options(select, values, false);
+            populate_select_options(select, values);
             if (typeof TomSelect === 'undefined') {
               use_native_filter(select);
               return;
@@ -1012,7 +993,7 @@ function initialize_enhanced_filter_selects() {
               new TomSelect(select, {
                 allowEmptyOption: true,
                 create: false,
-                hideSelected: config.hideSelected,
+                hideSelected: true,
                 maxItems: null,
                 maxOptions: null, // Remove limit on number of options displayed
                 placeholder: select.getAttribute('placeholder') || config.placeholder,
@@ -1097,227 +1078,44 @@ function initialize_enhanced_filter_selects() {
 
 }
 
-// Refine Movie Table based on current filters
-function match_movie_rows(rows) {
-  // Get queries from each search field
-  var rating_query    = get_filter_field_value('rating-search').toLowerCase();
-  var vote_query      = get_filter_field_value('vote-search').toLowerCase().replace(/\,/g, '');
-  var title_query     = get_filter_field_value('title-search').toLowerCase();
-  var year_min_query  = get_filter_field_value('year-min-search').toLowerCase();
-  var year_max_query  = get_filter_field_value('year-max-search').toLowerCase();
-  var genre_query     = get_filter_field_value('genre-search').toLowerCase();
-  var genre_values    = get_filter_field_values('genre-search');
-  var cast_query      = get_filter_field_value('cast-search').toLowerCase();
-  var cast_values    = get_filter_field_values('cast-search');
-  var director_query  = get_filter_field_value('director-search').toLowerCase();
-  var director_values = get_filter_field_values('director-search');
-  var language_query  = get_filter_field_value('language-search').toLowerCase();
-  var language_values = get_filter_field_values('language-search');
+function match_catalog_rows(rows, tableType) {
+  const series = tableType === 'series';
+  const rating = get_filter_field_value('rating-search');
+  const votes = get_filter_field_value('vote-search').replace(/,/g, '');
+  const title = get_filter_field_value('title-search').toLowerCase();
+  const from = get_filter_field_value('year-min-search');
+  const to = get_filter_field_value('year-max-search');
+  const facets = [
+    ['genre-search', series ? 'genre_data' : 'genres_data'],
+    ['cast-search', 'stars_data'],
+    ['language-search', 'languages_data'],
+    series ? ['creator-search', 'creator_data'] : ['director-search', 'director_data']
+  ].map(([field, name]) => [get_filter_field_values(field), name])
+    .filter(([values]) => values.length);
 
-  log_filter_debug('match_movie_rows:queries', {
-    title_query: title_query,
-    genre_query: genre_query,
-    genre_values: genre_values,
-    language_query: language_query,
-    language_values: language_values
-  });
-
-  return rows.filter(function(row, index) {
-    const cells = row.cells;
-    const rating_cell = cells.namedItem('rating_data').textContent.trim().toLowerCase();
-    const vote_cell = cells.namedItem('vote_data').textContent;
-    const title_cell = (row.querySelector('.catalog-title-cell')?.dataset.sortKey || '').trim().toLowerCase();
-    const artist = cells.namedItem('artist_data')?.textContent.trim().toLowerCase();
-    const titleSearchText = artist ? title_cell + ' ' + artist : title_cell;
-    const year_cell = cells.namedItem('year_data').textContent.trim();
-    const genre_cell_element = cells.namedItem('genres_data');
-    const cast_cell_element = cells.namedItem('stars_data');
-    const director_cell_element = cells.namedItem('director_data');
-    const language_cell_element = cells.namedItem('languages_data');
-
-    if (filter_debug_enabled() && index < 5 && (genre_values.length > 0 || language_values.length > 0)) {
-      log_filter_debug('match_movie_rows:row_sample', {
-        row_index: index + 1,
-        title_cell: title_cell,
-        raw_genre_cell: genre_cell_element ? genre_cell_element.textContent : '',
-        parsed_genre_tokens: genre_cell_element ? extract_cell_values(genre_cell_element) : [],
-        raw_language_cell: language_cell_element ? language_cell_element.textContent : '',
-        parsed_language_tokens: language_cell_element ? extract_cell_values(language_cell_element) : []
-      });
+  log_filter_debug('match_catalog_rows', {tableType, title, facets});
+  return rows.filter(row => {
+    const cell = name => row.cells.namedItem(name);
+    if (rating) {
+      const score = parseFloat(cell('rating_data').textContent.replace(/[^\d.]/g, ''));
+      if (!(score >= Number(rating))) return false;
     }
-
-    // Discard row if rating is empty, None, or less than query
-    var rating_numeric = parseFloat(rating_cell.replace(/[^\d.]/g, '').trim());
-    if (rating_query !== '' && (rating_cell === '' || rating_cell === 'none' || rating_cell.trim() === 'none' || isNaN(rating_numeric) || rating_numeric < parseFloat(rating_query))) {
-      return false;
+    if (!meets_vote_minimum(cell('vote_data').textContent, votes)) return false;
+    if (title) {
+      const name = row.querySelector('.catalog-title-cell').dataset.sortKey;
+      const artist = cell('artist_data')?.textContent || '';
+      const listing = (name + ' ' + artist).trim().toLowerCase();
+      if (!title_match(title, listing) && !title_match(title, remove_diacritics(listing))) return false;
     }
-    if (!meets_vote_minimum(vote_cell, vote_query)) {
-      return false;
+    if (from || to) {
+      const years = year_range(cell('year_data').textContent, series);
+      if (from && (!years || years.min < Number(from))) return false;
+      if (to && (years?.max == null || years.max > Number(to))) return false;
     }
-    if (!title_match(title_query, titleSearchText) && !title_match(title_query, remove_diacritics(titleSearchText)) && title_query !== '') {
-      return false;
-    }
-    if (year_min_query !== '' && year_cell !== '' && (parseInt(year_cell) < parseInt(year_min_query))) {
-      return false;
-    }
-    if (year_max_query !== '' && year_cell !== '' && (parseInt(year_cell) > parseInt(year_max_query))) {
-      return false;
-    }
-    if (genre_values.length > 0 && !selected_values_in_list(genre_values, genre_cell_element)) {
-        return false;
-    }
-    if (cast_values.length > 0 && !selected_values_in_list(cast_values, cast_cell_element)) {
-        return false;
-    }
-    if (director_values.length > 0 && !selected_values_in_list(director_values, director_cell_element)) {
-        return false;
-    }
-    if (language_values.length > 0 && !selected_values_in_list(language_values, language_cell_element)) {
-      return false;
-    }
-    return true;
+    return facets.every(([values, name]) => selected_values_in_list(values, cell(name)));
   });
 }
 
-
-// Refine Series Table based on current filters
-function match_series_rows(rows) {
-  // Get queries from each search field
-  var rating_query    = get_filter_field_value('rating-search').toLowerCase();
-  var vote_query      = get_filter_field_value('vote-search').toLowerCase().replace(/\,/g, '');
-  var title_query     = get_filter_field_value('title-search').toLowerCase();
-  var year_min_query  = get_filter_field_value('year-min-search').toLowerCase();
-  var year_max_query  = get_filter_field_value('year-max-search').toLowerCase();
-  var genre_query     = get_filter_field_value('genre-search').toLowerCase();
-  var genre_values    = get_filter_field_values('genre-search');
-  var cast_query      = get_filter_field_value('cast-search').toLowerCase();
-  var cast_values    = get_filter_field_values('cast-search');
-  var creator_values = get_filter_field_values('creator-search');
-  var language_query  = get_filter_field_value('language-search').toLowerCase();
-  var language_values = get_filter_field_values('language-search');
-
-  log_filter_debug('match_series_rows:queries', {
-    title_query: title_query,
-    genre_query: genre_query,
-    genre_values: genre_values,
-    language_query: language_query,
-    language_values: language_values
-  });
-
-  return rows.filter(function(row, index) {
-    var rating_cell     = row.cells[1].innerHTML.toLowerCase();
-    var vote_cell       = row.cells[2].textContent;
-    var title_cell      = row.cells[3].children[0].textContent.trim().toLowerCase();
-    const years = year_range(row.cells[4].textContent, true);
-    var genre_cell      = row.cells[5];
-    var cast_cell_element = row.cells[6];
-    var language_cell   = row.cells[7];
-    var creator_cell_element = row.cells[8];
-
-    if (filter_debug_enabled() && index < 5 && (genre_values.length > 0 || language_values.length > 0)) {
-      log_filter_debug('match_series_rows:row_sample', {
-        row_index: index + 1,
-        title_cell: title_cell,
-        raw_genre_cell: row.cells[5].textContent,
-        parsed_genre_tokens: extract_cell_values(genre_cell),
-        raw_language_cell: row.cells[7].textContent,
-        parsed_language_tokens: extract_cell_values(language_cell)
-      });
-    }
-
-    // Discard row if rating is empty, None, or less than query
-    var rating_numeric = parseFloat(rating_cell.replace(/[^\d.]/g, '').trim());
-    if (rating_query !== '' && (rating_cell === '' || rating_cell === 'none' || rating_cell.trim() === 'none' || isNaN(rating_numeric) || rating_numeric < parseFloat(rating_query))) {
-      return false;
-    }
-    if (!meets_vote_minimum(vote_cell, vote_query)) {
-      return false;
-    }
-    if (!title_match(title_query, title_cell) && !title_match(title_query, remove_diacritics(title_cell)) && title_query !== '') {
-      return false;
-    }
-    if (year_min_query && (!years || years.min < Number(year_min_query))) return false;
-    if (year_max_query && (years?.max == null || years.max > Number(year_max_query))) return false;
-    if (genre_values.length > 0 && !selected_values_in_list(genre_values, genre_cell)) {
-        return false;
-    }
-    if (cast_values.length > 0 && !selected_values_in_list(cast_values, cast_cell_element)) {
-      return false;
-    }
-    if (creator_values.length > 0 && !selected_values_in_list(creator_values, creator_cell_element)) {
-      return false;
-    }
-    if (language_values.length > 0 && !selected_values_in_list(language_values, language_cell)) {
-        return false;
-    }
-    return true;
-  });
-}
-
-
-// Return True if any from catagory query list is in item list
-function substrings_in_list(query, item, filter_type) {
-
-  var query_list      = query.split(',');
-  var item_list       = item.split(',');
-  var positive_match  = false;
-  var negative_match  = false;
-
-  // allow genres and langugaes to be seperated by spaces (cast must be comma seperated)
-  if (filter_type === "genre" || filter_type === "language") {
-    if (query_list.length === 1 && query.split(' ').length > 1) {
-      query_list = query.split(' ');
-    }
-  }
-
-  // seperate NOT filters from other filters
-  var query_not     = [];
-  var query_match   = [];
-  var current_query = '';
-
-  // Separate queries into 'match' and 'not' queries
-  for(var j=0; j<query_list.length; j++) {
-    current_query = query_list[j].trim();
-    if (current_query.length > 1 && current_query[0] === "!"){
-      query_not.push(current_query.substring(1,current_query.length));
-    } else {
-      if (current_query !== '!') { query_match.push(current_query); }
-    }
-  }
-
-  // If any 'match' queries are not present in item list return false
-  for(var k=0; k<query_match.length; k++){
-    positive_match = false;
-
-    for(l=0; l<item_list.length; l++){
-      if (item_list[l].trim().indexOf(query_match[k].trim()) === 0) { positive_match = true; }
-    }
-    if (!positive_match) { return false; }
-  }
-
-  // If any 'not' queries are present in item list return false
-  for(var m=0; m<query_not.length; m++){
-
-    negative_match = [];
-
-    // Compare each 'not' query (outer loop) to each item in list (inner loop)
-    // If item in item_list begins with text of the current query, negative match is true
-    for(var n=0; n<item_list.length; n++){
-      if (item_list[n].trim().indexOf(query_not[m].trim()) === 0) {
-        negative_match.push(true);
-      } else {
-        negative_match.push(false);
-      }
-    }
-
-    if (negative_match.indexOf(true) !== -1) {
-      return false;
-    }
-  }
-  return true;
-};
-
-// Search for "||" separated query list for any entry to match listing
 function title_match(query, listing) {
   const terms = query.split('||').map(term => term.replace(/[|:]/g, '').trim()).filter(Boolean);
   const normalizedTitle = listing.replace(/:/g, '');
@@ -1574,15 +1372,10 @@ function clear_all_filters() {
   });
 
   trigger_page_search();
-  update_filter_counts();
-  update_random_selection_button();
 };
 
 function toggle_column_visibility(column_name, checkbox) {
   var column_cells  = document.getElementsByName(column_name);
-  if (column_cells.length === 0) {
-    return;
-  }
 
   // Determine visibility based on checkbox state, not current column state
   var should_show = checkbox && checkbox.checked;
@@ -1607,24 +1400,8 @@ function update_random_selection_button() {
     return;
   }
 
-  // Get all visible rows
-  var all_rows = document.querySelectorAll('.table > tbody > tr');
-  var visible_rows = [];
-
-  for(var i = 0; i < all_rows.length; i++){
-    if (!all_rows[i].hidden){
-      visible_rows.push(all_rows[i]);
-    }
-  }
-
-  // Enable/disable based on visible results count
-  if (visible_rows.length === 0) {
-    random_btn.classList.add('is-disabled');
-    random_btn.disabled = true;
-  } else {
-    random_btn.classList.remove('is-disabled');
-    random_btn.disabled = false;
-  }
+  random_btn.disabled = !document.querySelector('.table > tbody > tr:not([hidden])');
+  random_btn.classList.toggle('is-disabled', random_btn.disabled);
 }
 
 function handleDropdownItemClick(checkboxId, columnType, event) {
@@ -1641,8 +1418,6 @@ function handleDropdownItemClick(checkboxId, columnType, event) {
     // Then update column visibility based on new checkbox state
     toggle_column_visibility(columnType, checkbox);
 
-    // Debug: log the state
-    console.log('Toggled', columnType, 'checkbox:', checkbox.checked);
   }
 }
 
@@ -1652,7 +1427,6 @@ function setupColumnVisibilityCheckboxes() {
     checkbox.addEventListener('change', function() {
       var columnType = checkbox.id.replace('_checkbox', '');
       toggle_column_visibility(columnType, checkbox);
-      console.log('Toggled', columnType, 'checkbox:', checkbox.checked);
     });
   });
 }
@@ -1661,8 +1435,6 @@ function setupColumnVisibilityCheckboxes() {
 function clear_filter(element_id){
   clear_filter_field(element_id);
   trigger_page_search();
-  update_filter_counts();
-  update_random_selection_button();
 };
 
 const tilesPerPage = 48;

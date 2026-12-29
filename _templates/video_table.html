@@ -1,0 +1,77 @@
+          <thead>
+            <tr id="table_header">
+              <th name="image_data" style="vertical-align:top;"><!-- Image --></th>
+              {% if live_music %}<th name="artist_data" data-sort="text">Artist</th>{% endif %}
+              <th name="rating_data" style="vertical-align:top" data-sort="number">Rating</th>
+              <th name="vote_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="number">Votes</th>
+              <th style="vertical-align:top" data-sort="text">Title</th>
+              <th name="year_data" style="vertical-align:top" data-sort="number">Year</th>
+              {% if live_music %}<th name="runtime_data" data-sort="number">File runtime</th>{% endif %}
+              <th name="resolution_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Quality</th>
+              <th name="genres_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Genres</th>
+              <th name="stars_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">{{ performer_label }}</th>
+              <th name="director_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="text">Director</th>
+              <th name="languages_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="text">Languages</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in entries.values() %}
+              <tr class="movie-row">
+                <td name="image_data" class="vertical-row" style="text-align:center;">
+                  <a href="./{{ catalog_dir }}/{{entry.detail_file|urlencode}}" data-title-details onclick="return open_details(event, this)">
+                    <img class="catalog-list-poster" alt="{{ entry.title|e }} ({{ entry.year|e }})" width="200px" src="images/{{ catalog_dir }}/{{entry.file_metadata.filename|urlencode}}.png" loading="lazy">
+                  </a>
+                </td>
+                {% if live_music %}
+                  <td name="artist_data" class="vertical-row font-weight-bold">{{ entry.artist | default('', true) | e }}</td>
+                {% endif %}
+                <td name="rating_data" class="vertical-row" style="text-align:center">
+                  {{ entry.rating }}
+                </td>
+                <td name="vote_data" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                  {{ entry.votes|format_number }}
+                </td>
+                {% set description = entry.description | default('', true) | striptags %}
+                <td name="title_data" data-sort-key="{{ entry.title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
+                  <a
+                    href="./{{ catalog_dir }}/{{entry.detail_file|urlencode}}"
+                    data-title-details onclick="return open_details(event, this)"
+                    class="tooltip-info"
+                  >
+                    {{ entry.title }}
+                  </a>
+                </td>
+                <td name="year_data" class="vertical-row">
+                  {{ entry.year }}
+                </td>
+                {% if live_music %}
+                  {% set duration = entry.media.duration_seconds if entry.media else none %}
+                  <td name="runtime_data" class="vertical-row" data-sort-key="{{ duration | default(0, true) }}">{{ duration | format_duration }}</td>
+                {% endif %}
+                <td name="resolution_data" class="hidden-sm hidden-xs vertical-row" style="text-align:center;">
+                  <span class="badge badge-secondary">{{ entry.media.resolution }}</span>
+                </td>
+                <td name="genres_data" class="hidden-sm hidden-xs vertical-row">
+                  {{ entry.genre|join(',<br>') }}
+                </td>
+                <td name="stars_data" data-performers="{{ (entry.stars if live_music else entry.stars[:5]) | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row">
+                  {{ entry.stars[:5] | join(',<br/>') }}
+                </td>
+                {% if entry.director is string %}
+                  <!-- legacy code for when only one director was listed -->
+                  <td name="director_data" data-performers="{{ entry.director | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                    {{ entry.director }}
+                  </td>
+                {% else %}
+                  <td name="director_data" data-performers="{{ entry.director | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                    {{ entry.director | join(',<br>') }}
+                  </td>
+                {% endif %}
+                <td name="languages_data" data-performers="{{ entry.languages | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                  {%if entry.languages is iterable %}
+                  {{ entry.languages | join(', ') }}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>

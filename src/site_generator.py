@@ -8,8 +8,6 @@ import re
 import os
 
 class SiteGenerator(object):
-  def __init__(self):
-    pass
 
   @staticmethod
   def _asset_is_renderable(asset, mediatype):
@@ -85,7 +83,6 @@ class SiteGenerator(object):
     if number is None or number == '':
       return ''
     try:
-      # Convert to int first to handle string numbers, then format with commas
       return f"{int(number):,}"
     except (ValueError, TypeError):
       return str(number)
@@ -99,34 +96,22 @@ class SiteGenerator(object):
     return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
 
   @staticmethod
-  def imdb_title_url(value):
-    """Turn a saved IMDb title link into its canonical HTTPS URL."""
+  def _imdb_url(value, section, prefix):
     if not isinstance(value, str):
       return None
-
-    title = re.fullmatch(
-      r"https?://(?:(?:www|m)\.)?imdb\.com/title/(tt[0-9]+)/?(?:[?#]\S*)?",
-      value.strip(),
-      re.IGNORECASE,
+    match = re.fullmatch(
+      rf"https?://(?:(?:www|m)\.)?imdb\.com/{section}/({prefix}[0-9]+)/?(?:[?#]\S*)?",
+      value.strip(), re.IGNORECASE,
     )
-    if title:
-      return f"https://www.imdb.com/title/{title.group(1).lower()}/"
-    return None
+    return f"https://www.imdb.com/{section}/{match.group(1).lower()}/" if match else None
+
+  @staticmethod
+  def imdb_title_url(value):
+    return SiteGenerator._imdb_url(value, "title", "tt")
 
   @staticmethod
   def imdb_trailer_url(value):
-    """Normalize saved IMDb video links before exposing them in a page."""
-    if not isinstance(value, str):
-      return None
-
-    video = re.fullmatch(
-      r"https?://(?:(?:www|m)\.)?imdb\.com/video/(vi[0-9]+)/?(?:[?#]\S*)?",
-      value.strip(),
-      re.IGNORECASE,
-    )
-    if video:
-      return "https://www.imdb.com/video/{}/".format(video.group(1).lower())
-    return None
+    return SiteGenerator._imdb_url(value, "video", "vi")
 
   @staticmethod
   def content_rating_parts(value):
@@ -146,9 +131,6 @@ class SiteGenerator(object):
 
   @staticmethod
   def build_site(saved_movies, saved_series, saved_standup, saved_live_music=None):
-    """
-      Generate static HTML files
-    """
     movie_location = helpers.get_movie_location()
 
     saved_movies = SiteGenerator._filter_renderable_assets(saved_movies, 'movie')
@@ -172,7 +154,6 @@ class SiteGenerator(object):
       os.makedirs("_output/live-music", exist_ok=True)
       os.makedirs("_output/images/live-music", exist_ok=True)
 
-    # Output Environment for static html generation
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(["./_templates"]))
     env.filters['seasonnumber'] = SiteGenerator.season_filter
     env.filters['partcollection'] = SiteGenerator.part_collection
@@ -195,7 +176,6 @@ class SiteGenerator(object):
     series_details  = env.get_template("series_details.html")
     standup_details = env.get_template("standup_details.html")
 
-    # List Pages
     SiteGenerator.build_movies_index_page(movie_index, saved_movies, num_series, num_standup)
     SiteGenerator.build_series_index_page(series_index, saved_series, num_movies, num_standup)
     SiteGenerator.build_standup_index_page(standup_index, saved_standup, num_series, num_movies)
@@ -207,7 +187,6 @@ class SiteGenerator(object):
       "_output/insights.html", encoding="utf-8"
     )
 
-    # Instance Pages
     SiteGenerator.build_about_page(about, num_movies, num_series, num_standup)
     SiteGenerator.build_movie_pages(saved_movies, movie_details, num_movies, num_series, num_standup, movie_location)
     SiteGenerator.build_series_pages(saved_series, series_details, num_movies, num_series, num_standup)
@@ -236,7 +215,6 @@ class SiteGenerator(object):
 
   @staticmethod
   def build_series_index_page(series_index, saved_series, num_movies, num_standup):
-    """ TV Series Index Page """
     series_page = series_index.render(
       series_list = saved_series,
       number_of_movies = num_movies,
@@ -248,7 +226,6 @@ class SiteGenerator(object):
 
   @staticmethod
   def build_standup_index_page(standup_index, saved_standup, num_series, num_movies):
-    """ TV Series Index Page """
     standup_page = standup_index.render(
       standup_list = saved_standup,
       number_of_movies = num_movies,
@@ -261,7 +238,6 @@ class SiteGenerator(object):
 
   @staticmethod
   def build_about_page(about, num_movies, num_series, num_standup):
-    """ About Page """
     about_page = about.render(
       number_of_movies = num_movies,
       number_of_series = num_series,
@@ -295,7 +271,6 @@ class SiteGenerator(object):
 
   @staticmethod
   def build_series_pages(saved_series, series_details, num_movies, num_series, num_standup):
-    """ Individual Series Pages, one for each movie """
     for item in saved_series:
       output_dir = os.path.join("_output", "series", saved_series[item]["detail_file"])
       series_page = series_details.render(
@@ -310,7 +285,6 @@ class SiteGenerator(object):
 
   @staticmethod
   def build_standup_pages(saved_standup, standup_details, num_movies, num_series, number_of_standup, standup_location):
-    """ Individual Standup Pages, one for each standup """
     for item in saved_standup:
       output_dir = os.path.join("_output", "standup", saved_standup[item]["detail_file"])
       standup_page = standup_details.render(

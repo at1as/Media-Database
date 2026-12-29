@@ -329,6 +329,8 @@ class TestCatalogWorkflows(unittest.TestCase):
       with self.subTest(category=category):
         self.assertEqual(self.catalog_path(category).read_bytes(), before[category])
         index = html.parse(str(self.output / INDEX_PAGES[category]))
+        for counter in ("total_num", "page_total_num"):
+          self.assertEqual(index.xpath(f"string(//*[@id='{counter}'])"), "1")
         links = index.xpath("//a[@data-title-details]")
         title_links = index.xpath("//a[@data-title-details and normalize-space(.)]")
         self.assertEqual([link.text_content().strip() for link in title_links], [title])

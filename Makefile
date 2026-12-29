@@ -2,7 +2,6 @@
 REFRESH_TARGETS := refresh refresh-movie refresh-series refresh-standup refresh-live-music
 .PHONY: help test run dryrun $(REFRESH_TARGETS) config config-check venv deps
 
-CWD = $(shell pwd)
 VENV = ./mediadb
 PY   = $(VENV)/bin/python
 PIP  = $(VENV)/bin/pip
@@ -63,14 +62,5 @@ refresh: export MEDIA_DATABASE_REFRESH_TYPE = $(TYPE)
 refresh: config-check deps
 		$(PY) run.py --refresh "$$MEDIA_DATABASE_REFRESH_TYPE" "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)
 
-refresh-movie: config-check deps
-		$(PY) run.py --refresh movie "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)
-
-refresh-series: config-check deps
-		$(PY) run.py --refresh series "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)
-
-refresh-standup: config-check deps
-		$(PY) run.py --refresh standup "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)
-
-refresh-live-music: config-check deps
-		$(PY) run.py --refresh live-music "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)
+$(filter-out refresh,$(REFRESH_TARGETS)): config-check deps
+		$(PY) run.py --refresh $(patsubst refresh-%,%,$@) "$$MEDIA_DATABASE_REFRESH_COUNT" $(refresh_options)

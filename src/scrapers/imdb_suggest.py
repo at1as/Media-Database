@@ -22,9 +22,7 @@ class IMDB_SUGGEST(object):
   def __init__(self, title: str, foreign_id: str | None = None):
     print("DEBUG: IMDB_SUGGEST.__init__ called with title='{}', foreign_id='{}'".format(title, foreign_id))
     self.config = verify_config_file()
-    self.imdb_id = None
     self.numeric_id = None
-    print("DEBUG: Initialized imdb_id={}, numeric_id={}".format(self.imdb_id, self.numeric_id))
 
     print("Scraping IMDB (Suggestions) for: '{}'".format(title))
 
@@ -65,10 +63,7 @@ class IMDB_SUGGEST(object):
   def __split_title_year(self, title: str):
     match = re.search(r"\((\d{4})\)\s*$", title)
     if match:
-      try:
-        return title[:match.start()].strip(), int(match.group(1))
-      except Exception:
-        return title, None
+      return title[:match.start()].strip(), int(match.group(1))
     return title, None
 
   def __clean(self, title: str) -> str:
@@ -174,13 +169,10 @@ class IMDB_SUGGEST(object):
 
     preferred_title = localized_title or base_title
 
+    alternatives = self.__unique_values(([base_title] if preferred_title != base_title else []) + akas)
     if mediatype == 'series':
-      alternative_title = self.__unique_values(([base_title] if preferred_title != base_title else []) + akas)
-    else:
-      alternatives = self.__unique_values(([base_title] if preferred_title != base_title else []) + akas)
-      alternative_title = alternatives[0] if alternatives else None
-
-    return preferred_title, alternative_title
+      return preferred_title, alternatives
+    return preferred_title, alternatives[0] if alternatives else None
 
   def __content_rating_from_imdbinfo(self, data: dict):
     certificates = data.get('certificates') or {}

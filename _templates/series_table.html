@@ -1,0 +1,68 @@
+          <thead>
+            <tr id="table_header">
+              <th name="image_data" style="vertical-align:top;"><!-- Image --></th>
+              <th name="rating_data" data-sort="number">Rating</th>
+              <th name="vote_data" style="vertical-align:top; display:none" data-sort="number">Votes</th>
+              <th style="vertical-align:top" data-sort="text">Title</th>
+              <th name="year_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Years</th>
+              <th name="genre_data" style="vertical-align:top" data-sort="text">Genres</th>
+              <th name="stars_data" class="hidden-sm hidden-xs" style="vertical-align:top" data-sort="text">Cast</th>
+              <th name="languages_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="text">Languages</th>
+              <th name="creator_data" class="hidden-sm hidden-xs" style="vertical-align:top; display:none" data-sort="text">Creators</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in entries.values() %}
+              <tr class="movie-row">
+                <td name="image_data" class="vertical-row" style="text-align:center;">
+                  <a href="./series/{{entry.detail_file|urlencode}}" data-title-details onclick="return open_details(event, this)">
+                    <img class="catalog-list-poster" alt="{{ entry.title|e }} ({{ entry.year[:4]|e }})" width="200px" src="images/series/{{entry.directory.name|urlencode}}.png" loading="lazy">
+                  </a>
+                </td>
+                <td name="rating_data" class="vertical-row" style="text-align:center">
+                  {{ entry.rating }}
+                </td>
+                <td name="vote_data" class="vertical-row" style="display:none">
+                  {{ entry.votes|format_number }}
+                </td>
+                {% set description = entry.description | default('', true) | striptags %}
+                <td data-sort-key="{{ entry.title|e }}" class="catalog-title-cell vertical-row"{% if description %} data-list-description="{{ description | e }}"{% endif %}>
+                  <a
+                    href="./series/{{entry.detail_file|urlencode}}"
+                    data-title-details onclick="return open_details(event, this)"
+                    class="tooltip-info"
+                    data-placement="right"
+                    data-toggle="tooltip"
+                    title="{{entry.title|sanitize_title}}"
+                    tabindex="-1"
+                    data-html="true"
+                  >
+                    {{ entry.title }}
+                  </a>
+
+                </td>
+                <td name="year_data" class="hidden-sm hidden-xs vertical-row">
+                  {{ entry.year }}
+                </td>
+                <td name="genre_data" class="vertical-row">
+                  {{ entry.genre|join(',<br/>') }}
+                </td>
+                <td name="stars_data" data-performers="{{ entry.stars[:5] | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row">
+                  {{ entry.stars[:5] | join(',<br/>') }}
+                </td>
+                <td name="languages_data" data-performers="{{ entry.languages | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                  {% if entry.languages %}
+                    {{ entry.languages|default([])|join(', ') }}
+                  {% endif %}
+                </td>
+                <td name="creator_data" data-performers="{{ entry.creator | default([], true) | tojson | forceescape }}" class="hidden-sm hidden-xs vertical-row" style="display:none">
+                  {% set creators = entry.creator %}
+                  {% if creators is string %}
+                    {{ creators | e }}
+                  {% elif creators %}
+                    {{ creators | map('e') | join(',<br>') }}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
