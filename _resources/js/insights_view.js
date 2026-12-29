@@ -210,13 +210,7 @@
   }
 
   function choose(key) {
-    const tally = new Map();
-    for (const row of selected) {
-      for (const name of row[key]) tally.set(name, (tally.get(name) || 0) + 1);
-    }
-    const choices = Array.from(tally, ([label, count]) => ({label, count}))
-      .filter(e => !filters[key].includes(e.label))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'en'));
+    const choices = Insights.choices(rows, filters, key);
     browse(facets[key], choices, ({label, count}, back) => {
       const row = element('div', null, 'choice');
       const apply = button(label, () => {
@@ -224,7 +218,7 @@
         dialog.close();
         refresh();
       }, 'title-link');
-      const preview = button(format(count) + ' ›', () => showTitles(label, selected.filter(t => t[key].includes(label)), back));
+      const preview = button(format(count) + ' ›', () => showTitles(label, Insights.select(rows, {...filters, [key]: [...filters[key], label]}), back));
       preview.setAttribute('aria-label', 'View ' + total(count) + ' for ' + label);
       row.append(apply, preview);
       return row;

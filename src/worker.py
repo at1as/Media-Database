@@ -71,7 +71,7 @@ class Worker():
           refresh_media_type, ", ".join(self.REFRESHABLE_MEDIA_TYPES)
         )
       )
-      raise SystemExit
+      raise SystemExit(1)
 
     return asset_type
 
@@ -80,11 +80,11 @@ class Worker():
       count = int(refresh_count)
     except Exception:
       Message.error("Refresh count must be a positive integer.\n")
-      raise SystemExit
+      raise SystemExit(1)
 
     if count <= 0:
       Message.error("Refresh count must be a positive integer.\n")
-      raise SystemExit
+      raise SystemExit(1)
 
     return count
 
@@ -187,7 +187,7 @@ class Worker():
       }
 
     full_path = self.resolve_refresh_media_path(base_path, details.get('name') or asset_name, details, mediatype)
-    nested_filepath = get_filepath_from_dir(full_path) if full_path else None
+    nested_filepath = get_filepath_from_dir(full_path, self.config["include_extensions"]) if full_path else None
 
     return {
       'name': details.get('name') or asset_name,
@@ -369,72 +369,50 @@ class Worker():
     """
     asset_type = "movies" if mediatype == "movie" else mediatype
 
-    file_list = self.verify_file_list(asset_type, path)
-    filtered_file_list = []
-
-    for file in file_list:
-
-      # If the extension is in include_extension, or file is a folder not preceded by '_'
-      if (((os.path.isfile(path + file) and file.split(".")[-1:][0].lower() in self.config["include_extensions"]) or
-           (os.path.isdir(path + file) and file[0] != "_")) and
-           file not in self.config["exclude_files"]):
-
-        # Strip extension from file
-        if os.path.isfile(path + file):
-          file_details = {
-            'name':          file.rsplit(".", 1)[0],
-            'extension':     file.rsplit('.', 1)[1],
-            'full_path':     path + file,
-            'relative_path': file
-          }
-
-        else:
-          nested_filepath = get_filepath_from_dir(path + file)
-          extension = nested_filepath.split('.')[-1] if nested_filepath else None
-          # For series, use directory name as relative_path if no video file found
-          relative_path = path_of_depth(nested_filepath, 2) if nested_filepath else file
-          file_details = {
-            'name':          file,
-            'extension':     extension,
-            'full_path':     nested_filepath,
-            'relative_path': relative_path
-          }
-
-        # Drop prepending "._" from files on external drives
-        if file_details['name'][0:2] == "._":
-          file_details['name'] = file_details['name'][2:]
-
-        # Add the file if it is not already in
-        with open(repo, 'r') as saved_file_list:
-          saved_files = json.load(saved_file_list)
-
-          # Do not repeat scrape for already acquired title
-          if file_details['name'] not in saved_files:
-            print(("Now adding: %s : %s" %(path, file_details['name'])))
-            filtered_file_list.append(file_details)
-            if isinstance(limit, int) and limit > 0 and len(filtered_file_list) >= limit:
-              return filtered_file_list
-
-    return filtered_file_list
-
+    entries = self.verify_file_list(asset_type, path)
+    allowed = helpers.allowed_extensions(self.config["include_extensions"])
+    with open(repo, encoding="utf-8") as saved:
+      known = json.load(saved)
+    pending = []
+    for file in entries:
+      if file.startswith("._") or file in self.config["exclude_files"]:
+        continue
+      full_path = os.path.join(path, file)
+      if os.path.isfile(full_path):
+        extension = helpers.video_extension(file, allowed)
+        if not extension:
+          continue
+        name, relative = os.path.splitext(file)[0], file
+      elif os.path.isdir(full_path) and not file.startswith("_"):
+        name = file
+        if name in known:
+          continue
+        try:
+          full_path = get_filepath_from_dir(full_path, allowed)
+        except OSError as exc:
+          Message.warn(f"Could not inspect {name}: {exc}")
+          continue
+        if not full_path and mediatype != "series":
+          continue
+        extension = os.path.splitext(full_path)[1][1:] if full_path else None
+        relative = path_of_depth(full_path, 2) if full_path else name
+      else:
+        continue
+      if name in known:
+        continue
+      pending.append({"name": name, "extension": extension,
+                      "full_path": full_path, "relative_path": relative})
+      if limit and len(pending) >= limit:
+        break
+    return pending
 
   def verify_file_list(self, asset_type, path) -> list[str]:
-    """
-      Return list of files from directoy, or exit if path is invalid_results
-    """
+    limit = self.config["assets"][asset_type]["max_assets"]
     try:
-      # Enforce per asset type limit
-      if self.config["assets"][asset_type]["max_assets"] <= 0:
-        return os.listdir(path)
-      else:
-        print(("Fetching up to " + str(self.config["assets"][asset_type]["max_assets"]) + " files for asset type: " + asset_type))
-        return os.listdir(path)[0:self.config["assets"][asset_type]["max_assets"]]
-
-    except OSError:
-      Message.error(
-        "Path \"{}\" not found. Specify a valid path in conf.json and ensure all directories on this path exist.\n".format(path)
-      )
-      raise SystemExit
+      entries = os.listdir(path)
+    except OSError as exc:
+      raise SystemExit(f"Cannot read {asset_type} directory {path}: {exc}") from exc
+    return entries[:limit] if limit else entries
 
   """
   def get_title_url(self, asset, mediatype):
@@ -480,12 +458,11 @@ class Worker():
   def scrape_file_details(self, file_details_list, mediatype, base_path=None):
     file_attributes_list = []
 
+    imdb_source = self.config.get("imdb_source", "IMDB_SUGGEST")
+    if file_details_list and imdb_source == "IMDBV1":
+      raise SystemExit("IMDBV1 requires a saved URL. Use IMDB_SUGGEST for new titles or --refresh for saved titles.")
+
     for file_details in file_details_list:
-
-      # Select scraper implementation based on config
-      imdb_source = self.config.get("imdb_source", "IMDB_SUGGEST")
-      print("DEBUG: Using imdb_source='{}' for mediatype='{}'".format(imdb_source, mediatype))
-
       if mediatype in ("movie", "live_music"):
         try:
           movie_id_override = self.config["file_override"].get(file_details["relative_path"], None)
@@ -571,13 +548,8 @@ class Worker():
           file_attributes['media'] = video_media_details(file_details['full_path'])
 
         elif mediatype == "series":
-          series_path = file_details['full_path']
-
-          if not series_path and base_path:
-            series_path = "{}/{}".format(base_path, file_details['name']).replace('//', '/')
-
           file_attributes['episodes'] = helpers.get_nested_directory_contents(
-            series_path
+            series_absolute_path, self.config["include_extensions"]
           )
 
         Image.save_remote_image(

@@ -7,17 +7,11 @@ setup(
   description='Local Media database sourced from IMDB',
   author='Jason Willems',
   author_email='hello@jasonwillems.com',
-  url='https://github.com/at1as/IMDB-Scrape',
+  url='https://github.com/at1as/Media-Database',
+  packages=find_packages(include=["src", "src.*"]),
+  python_requires=">=3.10",
   install_requires=[
-    'certifi==2017.7.27.1'
-    'chardet==3.0.4'
-    'imdbinfo==0.8.2'
-    'idna==2.5'
-    'Jinja2==2.9.6'
-    'lxml==3.8.0'
-    'MarkupSafe==1.0'
-    'pymediainfo==2.1.9'
-    'requests==2.18.3'
-    'urllib3==1.22'
+    "imdbinfo @ git+https://github.com/at1as/imdbinfo.git@8f9cc97ebd5c7557bed9f73ad8571c0ee043bfb1",
+    "jinja2", "lxml", "pymediainfo", "requests", "urllib3",
   ],
 )

@@ -240,7 +240,7 @@ class IMDB_SUGGEST(object):
 
     if mediatype == 'series' and year not in [None, ""]:
       year_end = data.get('year_end')
-      year = "{}-{}".format(year, year_end) if year_end and year_end != year else str(year)
+      year = "{}-{}".format(year, year_end) if year_end else str(year)
 
     payload = {
       'url': data.get('url') or self.__assemble_url(imdb_id),

@@ -1015,6 +1015,8 @@ html:has(#catalog-filter-dialog[open]) {
   line-height: 1.2;
 }
 .numeric-filter-input.filter-input-invalid{
+  outline:2px solid #dc3545;
+  outline-offset:1px;
   border-color:#dc3545;
   box-shadow:0 0 0 0.15rem rgba(220, 53, 69, 0.15);
 }

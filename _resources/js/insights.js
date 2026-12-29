@@ -4,10 +4,9 @@ const Insights = (() => {
   const rank = (a, b) => b.count - a.count || compare(a.label, b.label);
   const fold = text => text.normalize('NFD').replace(/\p{M}|:/gu, '').toLowerCase();
 
-  function select(rows, {category, search = '', from, to, rating, votes, ...facets} = {}) {
+  function matchingEditions(rows, {category, search = '', from, to, rating, votes, ...facets} = {}) {
     const terms = fold(search).split('||').map(s => s.replace(/\|/g, '').trim()).filter(Boolean);
     const fields = Object.entries(facets).filter(([, names]) => names.length);
-    const seen = new Set();
     return rows.filter(row => {
       if (category && category !== row.category) return false;
       const start = parseInt(row.year, 10);
@@ -15,7 +14,25 @@ const Insights = (() => {
       if ((from && !(start >= +from)) || (to && !(end <= +to))) return false;
       if ((rating && !(row.rating >= +rating)) || (votes && !(row.votes >= +votes.replace(/,/g, '')))) return false;
       if (terms.length && !terms.some(s => fold(row.title + ' ' + row.artist).includes(s))) return false;
-      if (!fields.every(([k, names]) => names.every(name => row[k].includes(name)))) return false;
+      return fields.every(([k, names]) => names.every(name => row[k].includes(name)));
+    });
+  }
+
+  function choices(rows, filters, key) {
+    const ids = new Map();
+    for (const row of matchingEditions(rows, filters)) {
+      for (const label of row[key]) {
+        if (filters[key].includes(label)) continue;
+        if (!ids.has(label)) ids.set(label, new Set());
+        ids.get(label).add(JSON.stringify(row.id));
+      }
+    }
+    return Array.from(ids, ([label, titles]) => ({label, count: titles.size})).sort(rank);
+  }
+
+  function select(rows, filters) {
+    const seen = new Set();
+    return matchingEditions(rows, filters).filter(row => {
       const id = JSON.stringify(row.id);
       if (seen.has(id)) return false;
       seen.add(id);
@@ -191,6 +208,6 @@ const Insights = (() => {
     return titles.length ? titles.reduce((sum, t) => sum + t.rating, 0) / titles.length : null;
   }
 
-  return {select, analyze, review, average, fold};
+  return {select, choices, analyze, review, average, fold};
 })();
 if (typeof module !== 'undefined') module.exports = Insights;

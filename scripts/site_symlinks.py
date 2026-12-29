@@ -1,35 +1,11 @@
-import json
-import os
-import sys
+"""Opt in to serving the configured movies through a local Apache site."""
+from pathlib import Path
+from _staging import library
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-import src.helpers as helpers
 
-"""
-  Will create symlink needed to stream media over apache to other devices on the network
-  The first step is manual, and requires your Apache directory to be symlinked to this repository
-  
-  - Ex. "ln -s /Library/WebServer/Documents/IMDB-Scrape ~/GitRepos/IMDB-Scrape"
-
-  The script will then symlink the Movies asset location to IMDB-Scrape so that media can be streamed
-  
-  n.b. Will currently only work with Safari browser and H264 content
-
-  run me as `python scripts/site_symlinks.py` so the relative path of ./Movies below is correctly built
-"""
-
-# Read JSON file with path to asset location
-config = helpers.verify_config_file()
-
-# Symlinking only movies because directories are not currently descended
-# Series will always be contained within directories
-destination = config["assets"]["movies"]["location"]
-
-# Symbolic link command for *nix systems
-command = "ln -s {} ./Movies".format(destination)
-
-try:
-  os.system(command)
-except Exception as e:
-  print "Could not execute symlink command : {}".format(e)
-
+if __name__ == "__main__":
+  location, _, _ = library("movies")
+  try:
+    Path("Movies").symlink_to(location, target_is_directory=True)
+  except OSError as exc:
+    raise SystemExit(f"Cannot create Movies link: {exc}") from exc
