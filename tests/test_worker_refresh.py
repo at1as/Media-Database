@@ -29,8 +29,6 @@ class TestWorkerRefresh(unittest.TestCase):
         },
       }
     }
-    worker.series_scraper = None
-    worker.movie_scraper = None
     return worker
 
   def write_saved_data(self, payload):

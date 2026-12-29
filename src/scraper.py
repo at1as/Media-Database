@@ -31,13 +31,8 @@ class Scraper(object):
 
     elif source == "IMDB_SUGGEST" or source == "IMDB_API":
       # Alternative IMDb scraper using Suggestions API for ID resolution
-      print("DEBUG: Scraper factory creating IMDB_SUGGEST instance for source='{}'".format(source))
       return IMDB_SUGGEST(*args, **kwargs)
 
     elif source == "TMDB":
       # TODO
       raise NotImplementedError("TMDB scraper not implemented yet")
-
-    elif source == "RottenTomatoes":
-      # TODO
-      raise NotImplementedError("RottenTomatoes scraper not implemented yet")

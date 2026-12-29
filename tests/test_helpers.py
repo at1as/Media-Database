@@ -9,11 +9,6 @@ from src import helpers
 
 class TestHelpers(unittest.TestCase):
 
-  def setUp(self):
-    pass
-
-  def tearDown(self):
-    pass
 
   def test_path_of_depth(self):
     self.assertEqual("f/g", helpers.path_of_depth("a/b/c/d/e/f/g", 2))

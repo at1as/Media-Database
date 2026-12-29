@@ -1,0 +1,40 @@
+        {% set seasons = media.episodes | select | list %}
+        {% if seasons %}
+        <section class="info-block">
+          <h3>Episodes</h3>
+          <div class="season-list">
+            {% for season in seasons %}
+              {% set season_number = season | seasonnumber %}
+              {% set part_collection = season_number is none and season | partcollection %}
+              <details class="season">
+                <summary class="season-header">
+                  <span>
+                    {% if season_number is not none %}
+                      Season {{ season_number }}
+                    {% elif part_collection %}
+                      Parts
+                    {% elif season | length == 1 and loop.length > 1 %}
+                      {{ season | first | e }}
+                    {% else %}
+                      Season {{ loop.index }}
+                    {% endif %}
+                  </span>
+                  {% set count = season | length %}
+                  {% set unit = 'part' if part_collection else 'episode' %}
+                  <span class="season-count">{{ count }} {{ unit }}{% if count != 1 %}s{% endif %}</span>
+                </summary>
+                <ul class="season-container">
+                  {% for episode in season | sort %}
+                    <li class="episode-container">
+                      <span class="episode-name">{{ episode }}</span>
+                      {% if season[episode] and season[episode].resolution %}
+                        <span class="custom-pill episode-resolution">{{ season[episode].resolution }}</span>
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}

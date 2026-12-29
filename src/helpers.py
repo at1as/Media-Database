@@ -14,7 +14,6 @@ HEADERS = {
 
 
 def relative_path(file_path):
-  # Get path relative to this file location
   current_dir = os.path.dirname(__file__)
   return os.path.join(current_dir, file_path)
 
@@ -96,7 +95,6 @@ def get_filepath_from_dir(filepath, extensions=None):
 
 
 def video_media_details(filepath, *, include_duration=False):
-  # Get media video dimensions info from file path
   if not filepath:
     return
 

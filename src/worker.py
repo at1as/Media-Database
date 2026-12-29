@@ -28,11 +28,6 @@ class Worker():
 
   def __init__(self):
     self.config = helpers.verify_config_file()
-    self.series_scraper = None
-    self.movie_scraper = None
-
-  def asset_has_required_fields(self, asset, mediatype):
-    return SiteGenerator._asset_is_renderable(asset, mediatype)
 
   def start(self, dry_run=False, refresh_media_type=None, refresh_count=0,
             updated_before=None, refresh_priority=None):
@@ -414,46 +409,12 @@ class Worker():
       raise SystemExit(f"Cannot read {asset_type} directory {path}: {exc}") from exc
     return entries[:limit] if limit else entries
 
-  """
-  def get_title_url(self, asset, mediatype):
-    "" Return the complete URL corresponding to particular title ""
-
-    if mediatype == "movie":
-      page_url = self.movie_scraper.get_movie_page_url(asset)
-    elif mediatype == "series":
-      page_url = self.series_scraper.get_series_page_url(asset)
-
-    if page_url is None:
-      print(Message.warn("\"{}\" not found. Skipping.".format(asset)))
-
-    return page_url
-  """
-
   def compile_file_list(self, path, repo, mediatype):
-    """
-    path          -> top level directory starting from asset directory in conf file
-      ex. DoctorWho/
-
-    relative_path -> complete file path starting at "/"
-        ex. /Volumes/Media/Series/DoctorWho/
-
-      Returns list of
-    """
-
-    # Determine asset type key for config lookup
     asset_type = "movies" if mediatype == "movie" else mediatype
-
-    # Optionally cap how many NEW items to process via conf: assets.<type>.max_assets_chunk
-    max_chunk = self.config["assets"].get(asset_type, {}).get("max_assets_chunk", None)
-
-    # Gather list of new files not yet in saved repo, stopping early if a limit is set
-    # If max_chunk is 0, return empty list (no new additions)
-    if isinstance(max_chunk, int) and max_chunk == 0:
-      new_files = []
-    else:
-      new_files = self.get_file_list(path, repo, mediatype, max_chunk if isinstance(max_chunk, int) and max_chunk > 0 else None)
-
-    return self.scrape_file_details(new_files, mediatype, path)
+    limit = self.config["assets"][asset_type].get("max_assets_chunk")
+    if limit == 0:
+      return []
+    return self.scrape_file_details(self.get_file_list(path, repo, mediatype, limit), mediatype, path)
 
   def scrape_file_details(self, file_details_list, mediatype, base_path=None):
     file_attributes_list = []
@@ -463,102 +424,60 @@ class Worker():
       raise SystemExit("IMDBV1 requires a saved URL. Use IMDB_SUGGEST for new titles or --refresh for saved titles.")
 
     for file_details in file_details_list:
-      if mediatype in ("movie", "live_music"):
-        try:
-          movie_id_override = self.config["file_override"].get(file_details["relative_path"], None)
-          if movie_id_override:
-            print("Initializing movie scraper for {} with override id: {}".format(file_details["name"], movie_id_override))
-            self.movie_scraper = scraper.Scraper(imdb_source, file_details["name"], movie_id_override)
+      name = file_details["name"]
+      relative = file_details["relative_path"]
+      path = file_details["full_path"]
+      try:
+        override = self.config["file_override"].get(relative)
+        client = scraper.Scraper(imdb_source, name, override) if override else scraper.Scraper(imdb_source, name)
+        if mediatype == "series":
+          root = os.path.dirname(path) if path and os.path.isfile(path) else path
+          if not root and base_path:
+            root = os.path.join(base_path, name)
+          file_attributes = client.get_series_details(file_details, None)
+          file_attributes["directory"] = {"name": name, "absolute_path": root, "relative_path": relative}
+        else:
+          if mediatype == "standup":
+            file_attributes = client.get_standup_details(file_details, None)
           else:
-            self.movie_scraper = scraper.Scraper(imdb_source, file_details["name"])
+            file_attributes = client.get_movie_details(file_details, None)
+            file_attributes["info_retrieved"] = datetime.now(timezone.utc).isoformat()
+          file_attributes["file_metadata"] = {
+            "filename": name, "extension": file_details["extension"],
+            "absolute_path": path, "relative_path": relative,
+          }
+        file_attributes["source_lib"] = imdb_source
+      except Exception as exc:
+        Message.warn(f"Skipping {mediatype} '{name}': {exc}")
+        continue
 
-          file_attributes = self.movie_scraper.get_movie_details(file_details, None)
-          file_attributes['info_retrieved'] = datetime.now(timezone.utc).isoformat()
-          # Mark provenance
-          file_attributes['source_lib'] = imdb_source
-          file_attributes['file_metadata'] = {}
-          file_attributes['file_metadata']['filename']  = file_details['name']
-          file_attributes['file_metadata']['extension'] = file_details['extension']
-          file_attributes['file_metadata']['absolute_path'] = file_details['full_path']
-          file_attributes['file_metadata']['relative_path'] = file_details['relative_path']
-        except Exception as e:
-          Message.warn("Skipping {} '{}': {}".format(mediatype, file_details['name'], e))
-          continue
+      if not SiteGenerator._asset_is_renderable(file_attributes, mediatype):
+        Message.warn("Skipping {} '{}' due to incomplete metadata payload".format(mediatype, file_details['name']))
+        continue
+
+      if mediatype == "live_music":
+        artists = self.config["assets"]["live_music"].get("artists", {})
+        artist, separator, _ = file_details["name"].partition(" - ")
+        file_attributes["artist"] = artists.get(
+          file_details["relative_path"], artist.strip() if separator else ""
+        )
+        file_attributes["media"] = video_media_details(file_details["full_path"], include_duration=True) or {}
+
+      elif mediatype in ("movie", "standup"):
+        file_attributes['media'] = video_media_details(file_details['full_path'])
 
       elif mediatype == "series":
-        try:
-          print("DEBUG: Looking for series override with relative_path: '{}'".format(file_details["relative_path"]))
-          series_id_override = self.config["file_override"].get(file_details["relative_path"], None)
-          series_absolute_path = file_details['full_path']
-
-          if series_absolute_path and os.path.isfile(series_absolute_path):
-            series_absolute_path = os.path.dirname(series_absolute_path)
-          elif not series_absolute_path and base_path:
-            series_absolute_path = "{}/{}".format(base_path, file_details['name']).replace('//', '/')
-
-          if series_id_override:
-            print("Initializing series scraper for {} with override id: {}".format(file_details["name"], series_id_override))
-            self.series_scraper = scraper.Scraper(imdb_source, file_details["name"], series_id_override)
-          else:
-            self.series_scraper = scraper.Scraper(imdb_source, file_details["name"])
-          file_attributes = self.series_scraper.get_series_details(file_details, None)
-          file_attributes['source_lib'] = imdb_source
-          file_attributes['directory'] = {}
-          file_attributes['directory']['name'] = file_details['name']
-          file_attributes['directory']['absolute_path'] = series_absolute_path
-          file_attributes['directory']['relative_path'] = file_details['relative_path']
-        except Exception as e:
-          Message.warn("Skipping series '{}': {}".format(file_details['name'], e))
-          continue
-
-      elif mediatype == "standup":
-        try:
-          standup_id_override = self.config["file_override"].get(file_details["relative_path"], None)
-          if standup_id_override:
-            print("Initializing standup scraper for {} with override id: {}".format(file_details["name"], standup_id_override))
-            self.movie_scraper = scraper.Scraper(imdb_source, file_details["name"], standup_id_override)
-          else:
-            self.movie_scraper = scraper.Scraper(imdb_source, file_details["name"])
-
-          file_attributes = self.movie_scraper.get_standup_details(file_details, None)
-          file_attributes['source_lib'] = imdb_source
-          file_attributes['file_metadata'] = {}
-          file_attributes['file_metadata']['filename'] = file_details['name']
-          file_attributes['file_metadata']['extension'] = file_details['extension']
-          file_attributes['file_metadata']['absolute_path'] = file_details['full_path']
-          file_attributes['file_metadata']['relative_path'] = file_details['relative_path']
-        except Exception as e:
-          Message.warn("Skipping standup '{}': {}".format(file_details['name'], e))
-          continue
-
-      if file_attributes != None:
-        if not self.asset_has_required_fields(file_attributes, mediatype):
-          Message.warn("Skipping {} '{}' due to incomplete metadata payload".format(mediatype, file_details['name']))
-          continue
-
-        if mediatype == "live_music":
-          artists = self.config["assets"]["live_music"].get("artists", {})
-          artist, separator, _ = file_details["name"].partition(" - ")
-          file_attributes["artist"] = artists.get(
-            file_details["relative_path"], artist.strip() if separator else ""
-          )
-          file_attributes["media"] = video_media_details(file_details["full_path"], include_duration=True) or {}
-
-        elif mediatype in ("movie", "standup"):
-          file_attributes['media'] = video_media_details(file_details['full_path'])
-
-        elif mediatype == "series":
-          file_attributes['episodes'] = helpers.get_nested_directory_contents(
-            series_absolute_path, self.config["include_extensions"]
-          )
-
-        Image.save_remote_image(
-          file_attributes['image_url'],
-          file_details['name'],
-          mediatype
+        file_attributes['episodes'] = helpers.get_nested_directory_contents(
+          file_attributes["directory"]["absolute_path"], self.config["include_extensions"]
         )
 
-        file_attributes_list.append(file_attributes)
+      Image.save_remote_image(
+        file_attributes['image_url'],
+        file_details['name'],
+        mediatype
+      )
+
+      file_attributes_list.append(file_attributes)
 
     return file_attributes_list
 

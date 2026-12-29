@@ -6,8 +6,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 class Image(object):
-  def __init__(self):
-    pass
 
   @staticmethod
   def fetch_remote_image(url):

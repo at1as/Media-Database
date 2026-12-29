@@ -1,8 +1,6 @@
 from abc import ABCMeta, abstractmethod
 
 class BaseScraper(object, metaclass=ABCMeta):
-  def __init__(self):
-    pass
 
   @abstractmethod
   def construct_search_url(self, title):
@@ -79,4 +77,3 @@ class BaseScraper(object, metaclass=ABCMeta):
   @abstractmethod
   def get_series_details(self, eries, mediatype, series_url):
     raise NotImplementedError
-

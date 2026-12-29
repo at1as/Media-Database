@@ -15,8 +15,6 @@ class IMDBV1(BaseScraper):
   SEARCH_PATH = "/find?q="
   URL_END = "&s=all"
 
-  def __init__(self):
-    pass
 
   def construct_search_url(self, title):
     """ Construct search results url for specified title """
@@ -30,10 +28,7 @@ class IMDBV1(BaseScraper):
       return ''
 
   def get_alternative_title(self, xml_doc):
-    try:
-      return xml_doc.xpath('//div[@class="title_wrapper"]//div[@class="originalTitle"]/text()')
-    except IndexError:
-      return ''
+    return xml_doc.xpath('//div[@class="title_wrapper"]//div[@class="originalTitle"]/text()')
 
   def get_description(self, xml_doc):
     try:
@@ -42,10 +37,7 @@ class IMDBV1(BaseScraper):
       return ''
 
   def get_director(self, xml_doc):
-    try:
-      return [x.text for x in xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][1]//a')]
-    except IndexError:
-      return ''
+    return [x.text for x in xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][1]//a')]
 
   def get_rating(self, xml_doc):
     try:
@@ -54,10 +46,7 @@ class IMDBV1(BaseScraper):
       return ''
 
   def get_genres(self, xml_doc):
-    try:
-      return xml_doc.xpath('//div[@class="titleBar"]//div[@class="title_wrapper"]/div[@class="subtext"]/a/text()')[0:-1]
-    except IndexError:
-      return ''
+    return xml_doc.xpath('//div[@class="titleBar"]//div[@class="title_wrapper"]/div[@class="subtext"]/a/text()')[0:-1]
 
   def get_votes(self, xml_doc):
     try:
@@ -90,13 +79,10 @@ class IMDBV1(BaseScraper):
         return ''
 
   def get_languages(self, xml_doc):
-    try:
-      if xml_doc.xpath('//*[@id="titleDetails"]/div[3]/h4/text()') == ['Language:']:
-        return xml_doc.xpath('//*[@id="titleDetails"]/div[3]/a/text()')
-      else:
-        return xml_doc.xpath('//*[@id="titleDetails"]/div[2]/a/text()')
-    except IndexError:
-      return ''
+    if xml_doc.xpath('//*[@id="titleDetails"]/div[3]/h4/text()') == ['Language:']:
+      return xml_doc.xpath('//*[@id="titleDetails"]/div[3]/a/text()')
+    else:
+      return xml_doc.xpath('//*[@id="titleDetails"]/div[2]/a/text()')
 
   def get_image_url(self, xml_doc):
     try:
@@ -134,22 +120,16 @@ class IMDBV1(BaseScraper):
       return ''
 
   def get_creator(self, xml_doc):
-    try:
-      return [x.text for x in xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][1]//a')]
-    except IndexError:
-      return ''
+    return self.get_director(xml_doc)
 
   def get_series_stars(self, xml_doc):
-    try:
-      cast = [x.text for x in xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][2]//a')][0:-1]
-      if cast:
-        return cast
-      else:
-        # Some series do not list a creator, so cast is the first element in the credit summary pane at the top of the page
-        # The better solution is to search for the <h4> matching the term "Cast" and then take the next 3 elements
-        return xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][1]//a/text()')[0:3]
-    except IndexError:
-      return ''
+    cast = [x.text for x in xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][2]//a')][0:-1]
+    if cast:
+      return cast
+    else:
+      # Some series do not list a creator, so cast is the first element in the credit summary pane at the top of the page
+      # The better solution is to search for the <h4> matching the term "Cast" and then take the next 3 elements
+      return xml_doc.xpath('//div[@class="plot_summary_wrapper"]//div[@class="credit_summary_item"][1]//a/text()')[0:3]
 
   # Full Response Payloads
 

@@ -1,59 +1,21 @@
-from contextlib import contextmanager
+from contextlib import redirect_stdout
 from io import StringIO
-from src.message import Message
-import sys
 import unittest
 
-# Captures STDOUT in a variable
-@contextmanager
-def capture(command, *args, **kwargs):
-  out, sys.stdout = sys.stdout, StringIO()
-  try:
-    command(*args, **kwargs)
-    sys.stdout.seek(0)
-    yield sys.stdout.read()
-  finally:
-    sys.stdout = out
+from src.message import Message
 
 
 class TestMessages(unittest.TestCase):
-  
-  def setUp(self):
-    pass
-  
-  def tearDown(self):
-    pass
+  def check_output(self, command, color, label):
+    with redirect_stdout(StringIO()) as output:
+      command("hello world")
+    self.assertEqual(output.getvalue(), f"\x1b[{color}m\n{label}: \x1b[0mhello world\n")
 
   def test_success_message(self):
-    text_string = "hello world"
-    newline = "\n"
-    green = "\x1b[92m"
-    clear = "\x1b[0m"
+    self.check_output(Message.success, 92, "Success")
 
-    with capture(Message.success, text_string) as output:
-      expected_output = "{}{}Success: {}{}{}".format(green, newline, clear, text_string, newline)
- 
-      self.assertEqual(expected_output, output)
-  
   def test_warn_message(self):
-    text_string = "hello world"
-    newline = "\n"
-    yellow = "\x1b[93m"
-    clear = "\x1b[0m"
+    self.check_output(Message.warn, 93, "Warning")
 
-    with capture(Message.warn, text_string) as output:
-      expected_output = "{}{}Warning: {}{}{}".format(yellow, newline, clear, text_string, newline)
- 
-      self.assertEqual(expected_output, output)
-  
   def test_error_message(self):
-    text_string = "hello world"
-    newline = "\n"
-    red = "\x1b[91m"
-    clear = "\x1b[0m"
-
-    with capture(Message.error, text_string) as output:
-      expected_output = "{}{}Error: {}{}{}".format(red, newline, clear, text_string, newline)
-
-      self.assertEqual(expected_output, output)
-
+    self.check_output(Message.error, 91, "Error")

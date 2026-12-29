@@ -36,9 +36,7 @@ nav > div, #navbarSupportedContent, .toolbar, #scopes, #active, #facets, .dialog
 h1, h2, p { margin: 0; }
 p, footer, small, .title-link span, .search, #guide { color: var(--muted); font-size: 14px; }
 #total, h2 button, h3 button, #example, .clear, .more { color: var(--blue); }
-#guide { padding: 8px 0 8px 10px; }
 #guide:hover, h2 button:hover, #example:hover, #total:hover, .more:hover, .clear:hover { text-decoration: underline; }
-#guide svg { width: 17px; }
 .toolbar { gap: 12px; grid-column: 1/-1; }
 #scopes, .search, #filters-button, #scope, #advanced input, #facets button, #content input {
   border: 1px solid var(--line); border-radius: 9px; background: var(--surface); height: 43px;
@@ -63,13 +61,10 @@ input::placeholder { color: var(--muted); }
 #active button:not(.clear), .row:hover, .title-link:hover { background: var(--track); }
 section, dialog, #empty { padding: 22px 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 h2 { gap: 10px; font-size: 19px; letter-spacing: -.018em; }
-h2 svg { color: var(--accent); width: 22px; height: 22px; }
 h2 button { margin-left: auto; font-size: 14px; white-space: nowrap; }
 section p { margin: 4px 0 16px; }
 #example { display: inline; font-size: inherit; }
-.pairs { --accent: var(--purple); }
 #bridges, .bridges { --accent: var(--amber); }
-#decades { --accent: var(--blue); }
 .row, .columns { display: grid; width: 100%; text-align: left; gap: 10px; align-items: center; }
 .row { font-weight: 500; min-height: 40px; padding: 6px 0; font-size: 15px; }
 .row:hover { color: var(--text); box-shadow: 0 0 0 4px var(--track); border-radius: 3px; }
@@ -287,7 +282,6 @@ section p { font-size: 13px; }
 .histogram b { position: absolute; top: -21px; left: 50%; transform: translateX(-50%); font-size: 12px; font-style: normal; }
 .histogram small { position: absolute; font-size: 12px; bottom: 0; white-space: nowrap; }
 button:disabled { cursor: default; }
-#runtime { --accent: var(--blue); }
 #longest .title-link { min-height: 49px; }
 #picks h3:not(:first-child) { margin-top: 30px; }
 .rail { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 18px; }
@@ -307,7 +301,6 @@ button:disabled { cursor: default; }
   #mix { gap: 6px 12px; }
   .matrix { gap: 3px; }
   .matrix button, .matrix button[style] { font-size: 12px; }
-  .readout { top: -86px; }
   .readout strong { font-size: 18px; }
   .rail { gap: 12px; }
 }
@@ -352,11 +345,9 @@ button:disabled { cursor: default; }
   #mix b { font-size: 14px; }
   #figures { flex-wrap: wrap; padding: 12px 0; margin-bottom: 0; }
   #figures button { flex: 1 0 32%; padding: 6px 10px; gap: 2px; }
-  #figures button:nth-child(4) { border: none; }
   #figures button:nth-child(1), #figures button:nth-child(2) { flex-basis: 50%; }
   #figures span { font-size: 12px; gap: 4px; }
   #figures button:nth-child(3) { flex-basis: 36%; border-left: none; }
-  #figures button:nth-child(4) { border-left: 1px solid var(--line); }
   #figures svg { width: 14px; }
   .dock { gap: 6px; margin-bottom: 14px; min-height: 52px; }
   #jump { gap: 16px; mask-image: linear-gradient(90deg, black 90%, transparent); padding-right: 20px; }

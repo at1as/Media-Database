@@ -10,7 +10,6 @@ movie_data.json
 *.mkv
 *.divx
 *.ts
-*.mov
 *.qt
 *.rm
 *.wmv
