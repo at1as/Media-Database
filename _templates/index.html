@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.6.3/css/all.css" integrity="sha384-UHRtZLI+pbxtHCWp1t77Bi1L4ZtiqrqD80Kn4Z8NTSRyMA2Fd33n5dQ8lWUE00s/" crossorigin="anonymous">
 
     <link href="../_resources/css/common.css" rel="stylesheet" type="text/css" />
-    <link href="../_resources/favicon.png" rel="shotcut icon" type="image/png"/>
+    <link href="../_resources/favicon.png" rel="shortcut icon" type="image/png"/>
     <script src="../_resources/js/catalog_table_sort.js" type="text/javascript"></script>
     <script src="../_resources/js/common.js" type="text/javascript"></script>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
@@ -358,7 +358,7 @@
               <tr class="movie-row">
                 <td name="image_data" class="vertical-row" style="text-align:center;">
                   <a href="./{{ catalog_dir }}/{{movie_list[movie].detail_file|urlencode}}" data-title-details onclick="return open_details(event, this)">
-                    <img class="catalog-list-poster" width="200px" src="images/{{ catalog_dir }}/{{movie_list[movie].file_metadata.filename|urlencode}}.png" loading="lazy"><!-- ' -->
+                    <img class="catalog-list-poster" alt="{{ movie_list[movie].title|e }} ({{ movie_list[movie].year|e }})" width="200px" src="images/{{ catalog_dir }}/{{movie_list[movie].file_metadata.filename|urlencode}}.png" loading="lazy"><!-- ' -->
                   </a>
                 </td>
                 {% if live_music %}

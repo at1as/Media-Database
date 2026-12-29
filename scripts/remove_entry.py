@@ -1,113 +1,63 @@
-#!/usr/bin/env python
-# -*- coding: utf8 -*-
+#!/usr/bin/env python3
+"""Remove the first matching saved title, optionally restricted to its start year."""
 
-# Remove saved entries from saved json repositories
-# Useful for entries that have been tagged incorrectly
-
-from __future__ import unicode_literals
-import os
+import argparse
+import json
+from pathlib import Path
 import re
 import sys
-import json
 from unicodedata import normalize
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+# The maintenance scripts also run with system Python, without the scraper dependencies.
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from catalog_store import catalog_lock, save_catalog
 
-def relative_path(file_path):
-  # Get path relative to this file
-  current_dir = os.path.dirname(__file__)
-  return os.path.join(current_dir, file_path)
-
-
-# Import Environment Configuration
-try:
-  with open(relative_path('../conf.json')) as config_json:
-    config = json.load(config_json)
-except Exception as ex:
-  print("\nInvalid JSON body in conf.json\nSee: http://jsonformatter.curiousconcept.com/ for assistance {}\n".format(ex))
-  raise SystemExit
-
-
-DATA = [
-  config['assets']['movies']['saved_data'],
-  config['assets']['series']['saved_data']
-]
-
-HELP = """\nUsage:
-            python remove_entry.py [type] "<filename>" [year]
-            \n[type] :
-            -m, --movie \t\t=> movie
-            -s, --series \t\t=> series
-            \n[year] :
-            - four digit year
-            - The [year] field is optional. If not passed, first matching title will be deleted
-            \nExamples:
-            python remove_entry.py -m "Monty Python and the Holy Grail"
-            python remove_entry.py --series "Six Feet Under" 2001
-            \nNote:
-            - Use single quotes around title if it contains special characters (such as '!')
-            - The [year] field is optional. If not passed, first matching title will be deleted\n"""
 
 def sanitize(string):
-  return re.sub(r"\s{2,}", " ", string.lower().replace(':', '').replace('-', '').strip())
+  return " ".join(normalize("NFC", string).lower().replace(":", "").replace("-", "").split())
+
 
 def remove_file(filetype, asset_name, year):
+  category = {"-m": "movies", "--movie": "movies", "-s": "series", "--series": "series"}[filetype]
+  config = json.loads((REPO_ROOT / "conf.json").read_text(encoding="utf-8"))
+  path = (REPO_ROOT / config["assets"][category]["saved_data"]).resolve()
+  target = sanitize(asset_name)
+  if not target:
+    raise ValueError("A title is required")
+  with catalog_lock(path):
+    records = json.loads(path.read_text(encoding="utf-8"))
+    for key, record in records.items():
+      if sanitize(record.get("title") or "") != target:
+        continue
+      if year is not None:
+        saved = str(record.get("year", "")).strip()
+        if category == "series":
+          saved = re.split(r"[-–—]", saved, maxsplit=1)[0].strip()
+        if saved != str(year):
+          continue
+      del records[key]
+      save_catalog(path, records)
+      print(f'Entry deleted: "{asset_name}" from "{path}"')
+      return True
+  print(f'Entry not found: "{asset_name}" for {year or "any year"} in "{path}"')
+  return False
 
-  if filetype in ['-m', '--movie']:
-    filename = DATA[0]
-  elif filetype in ['-s', '--series']:
-    filename = DATA[1]
-  else:
-    print(HELP)
-    return
 
-
-  if os.path.isfile(relative_path('../' + filename)):
-    found = False
-
-    with open(relative_path('../' + filename), 'r') as saved_asset_list:
-      saved_assets = json.load(saved_asset_list)
-
-    # Delete entry
-    try:
-      for key in saved_assets:
-        if sanitize(saved_assets[key]['title']) == sanitize(asset_name):
-
-          # Find entry matching year if arg is passed, else delete first matching title found
-          if year is None or (saved_assets[key]['year'] == year):
-            del saved_assets[key]
-            found = True
-            break
-
-      if not found:
-        year_arg = year or "any year"
-        print("\nEntry not found: \"%s\" for %s in \"%s\"\n" % (asset_name, year or "any year", filename))
-        return
-    except KeyError:
-      print("\nEntry not found: \"%s\" in \"%s\"\n" % (asset_name, filename))
-      return
-
-    # Write contents to JSON file
-    with open(relative_path('../' + filename), 'w+') as asset_feed:
-      json.dump(saved_assets, asset_feed, indent=4, ensure_ascii=False)
-
-    print("\nEntry deleted: \"%s\" from \"%s\"\n" % (asset_name, filename))
-    return
-
-  else:
-    print("\nFile not found: \"%s\"\n" % filename)
-    return
+def main(argv=None):
+  parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+  types = parser.add_mutually_exclusive_group(required=True)
+  types.add_argument("-m", "--movie", dest="kind", action="store_const", const="--movie")
+  types.add_argument("-s", "--series", dest="kind", action="store_const", const="--series")
+  parser.add_argument("title", help="Quote titles containing spaces")
+  parser.add_argument("year", nargs="?", help="Four-digit start year")
+  args = parser.parse_args(argv)
+  if args.year is not None and not re.fullmatch("[0-9]{4}", args.year):
+    parser.error("Expected a four-digit year. Quote titles containing spaces.")
+  if not sanitize(args.title):
+    parser.error("A title is required")
+  return 0 if remove_file(args.kind, args.title, args.year) else 1
 
 
 if __name__ == "__main__":
-  try:
-    if sys.argv[1] in ["-h", "--help", "--h", " "]:
-      print(HELP)
-    else:
-      if len(sys.argv) == 4:
-        remove_file(sys.argv[1], normalize("NFC", sys.argv[2]), int(sys.argv[3]))
-      else:
-        # No year arg was passed
-        remove_file(sys.argv[1], normalize("NFC", sys.argv[2]), None)
-  except IndexError:
-    print(HELP)
-
+  raise SystemExit(main())

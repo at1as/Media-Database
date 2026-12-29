@@ -109,21 +109,11 @@ class IMDB_SUGGEST(object):
 
   def __select_best_suggestion(self, items, base_title: str, year: int | None):
     base_clean = self.__clean(base_title)
-    best = None
     acceptable_qid = {"movie", "tvSeries", "tvMiniSeries", "tvSpecial", "video"}
-    excluded_qid = {"short", "videoGame", "podcastEpisode"}
-
-    def is_acceptable_title(item):
-      item_id = item.get('id') or ''
-      if not item_id.startswith('tt'):
-        return False
-      qid = item.get('qid')
-      if qid in excluded_qid:
-        return False
-      return (qid in acceptable_qid) or (qid is None)
-
-    filtered = [item for item in items if is_acceptable_title(item)] or [
-      item for item in items if (item.get('id') or '').startswith('tt')
+    filtered = [
+      item for item in items
+      if isinstance(item, dict) and re.fullmatch(r"tt[0-9]+", str(item.get("id") or ""))
+      and (item.get("qid") is None or item.get("qid") in acceptable_qid)
     ]
 
     for item in filtered:
@@ -132,20 +122,15 @@ class IMDB_SUGGEST(object):
         suggestion_year = item.get('y')
         if suggestion_title == base_clean and (year is None or suggestion_year == year):
           return item
-        if best is None:
-          best = item
-      except Exception:
+      except (TypeError, AttributeError):
         continue
 
     if year is not None:
       for item in filtered:
-        try:
-          if item.get('y') == year:
-            return item
-        except Exception:
-          continue
+        if item.get('y') == year:
+          return item
 
-    return best or (filtered[0] if filtered else (items[0] if items else None))
+    return filtered[0] if filtered else None
 
   def __assemble_url(self, imdb_id: str):
     return "{}/title/{}".format(self.BASE_URL, imdb_id)
@@ -226,23 +211,12 @@ class IMDB_SUGGEST(object):
     return value
 
   def __running_time_from_imdbinfo(self, data: dict):
-    duration = data.get('duration')
-    if duration in [None, ""]:
-      return None
-
+    # The pinned imdbinfo parser has already converted seconds to minutes.
     try:
-      duration = int(duration)
-      if duration <= 0:
-        return None
-
-      # imdbinfo is currently returning duration in minutes for title details.
-      # Keep a defensive fallback for any unusually large second-based values.
-      if duration > 400:
-        return int(duration / 60)
-
-      return duration
-    except Exception:
-      return duration
+      minutes = int(data.get("duration"))
+    except (ValueError, TypeError, OverflowError):
+      return None
+    return minutes if minutes > 0 else None
 
   def __fetch_details_from_imdbinfo(self, mediatype: str):
     imdb_id = self.imdb_id if str(self.imdb_id).startswith('tt') else "tt{}".format(self.imdb_id)
@@ -253,7 +227,7 @@ class IMDB_SUGGEST(object):
       raise Exception("imdbinfo returned no details for {}".format(imdb_id))
 
     data = detail.model_dump() if hasattr(detail, 'model_dump') else detail
-    if mediatype in ('series', 'standup') and data.get('imdbId') not in (None, imdb_id):
+    if data.get('imdbId') not in (None, imdb_id):
       raise ValueError("IMDb returned {} for {}".format(data['imdbId'], imdb_id))
     info_series = data.get('info_series') or {}
 

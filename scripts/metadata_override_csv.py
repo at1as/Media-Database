@@ -6,11 +6,14 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONF_PATH = REPO_ROOT / "conf.json"
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from catalog_store import catalog_lock, save_catalog
 
 REQUIRED_FIELDS = [
     "title",
@@ -36,21 +39,21 @@ def load_config() -> dict:
 def get_saved_data_paths() -> dict[str, Path]:
     config = load_config()
     assets = config.get("assets", {})
-    return {
-        media_key: (REPO_ROOT / payload["saved_data"]).resolve()
-        for media_key, payload in assets.items()
-        if "saved_data" in payload
-    }
+    paths = {}
+    for media_key, payload in assets.items():
+        if "saved_data" not in payload:
+            continue
+        path = (REPO_ROOT / payload["saved_data"]).resolve()
+        # The worker never creates this optional catalog until a location is set.
+        if media_key == "live_music" and not payload.get("location") and not path.exists():
+            continue
+        paths[media_key] = path
+    return paths
 
 
 def load_saved_data(path: Path) -> dict:
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
-
-
-def write_saved_data(path: Path, payload: dict) -> None:
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=4, ensure_ascii=False)
 
 
 def is_missing(value) -> bool:
@@ -137,43 +140,50 @@ def export_missing(output_path: Path) -> int:
 
 def apply_overrides(csv_path: Path, write: bool) -> int:
     saved_data_paths = get_saved_data_paths()
-    saved_data_cache = {
-        media_type: load_saved_data(path)
-        for media_type, path in saved_data_paths.items()
-    }
-
+    changes = {}
     updated_rows = 0
     skipped_rows = 0
-
+    conflicts = 0
     with csv_path.open(newline="", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        for row in reader:
-            override_value = (row.get("override_value") or "").strip()
-            if override_value == "":
+        for row in csv.DictReader(handle):
+            value = (row.get("override_value") or "").strip()
+            path = saved_data_paths.get(row.get("media_type"))
+            if not value or path is None:
                 skipped_rows += 1
                 continue
-
-            media_type = row["media_type"]
-            title_key = row["title_key"]
             field = row["field"]
+            changes.setdefault(path, []).append(
+                (row["title_key"], field, row.get("current_value"), parse_override_value(field, value))
+            )
 
-            items = saved_data_cache.get(media_type)
-            if items is None or title_key not in items:
-                print(f"Skipping missing item: media_type={media_type} title_key={title_key}")
-                skipped_rows += 1
-                continue
-
-            items[title_key][field] = parse_override_value(field, override_value)
-            updated_rows += 1
+    for path, edits in changes.items():
+        with catalog_lock(path):
+            items = load_saved_data(path)
+            changed = False
+            for key, field, expected, value in edits:
+                if key not in items or items[key].get(field) == value:
+                    skipped_rows += 1
+                    continue
+                # A refresh may have filled this field since export-missing ran.
+                if expected is not None and stringify_value(items[key].get(field)) != expected:
+                    print(f"Skipped changed field in {path.name}: {key} / {field}", file=sys.stderr)
+                    conflicts += 1
+                    continue
+                items[key][field] = value
+                updated_rows += 1
+                changed = True
+            if write and changed:
+                save_catalog(path, items)
 
     if write:
-        for media_type, payload in saved_data_cache.items():
-            write_saved_data(saved_data_paths[media_type], payload)
         print(f"Applied {updated_rows} override rows and wrote JSON updates.")
     else:
         print(f"Dry run: would apply {updated_rows} override rows.")
 
     print(f"Skipped {skipped_rows} CSV rows without usable overrides.")
+    if conflicts:
+        print(f"{conflicts} fields changed since export. Review them before retrying.", file=sys.stderr)
+        return 1
     return 0
 
 

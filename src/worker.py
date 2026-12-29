@@ -3,13 +3,10 @@
 
 
 from collections import Counter
-from contextlib import contextmanager
 from datetime import datetime, timezone
-from fcntl import LOCK_EX, flock
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from .site_generator import SiteGenerator
-from . import helpers
+from . import catalog_store, helpers
 from .helpers import video_media_details, get_filepath_from_dir, path_of_depth
 from .image import Image
 import json
@@ -35,21 +32,7 @@ class Worker():
     self.movie_scraper = None
 
   def asset_has_required_fields(self, asset, mediatype):
-    if not isinstance(asset, dict):
-      return False
-
-    required = ['title', 'year']
-    if mediatype == "series":
-      required.append('directory')
-    else:
-      required.append('file_metadata')
-
-    for field in required:
-      value = asset.get(field)
-      if value in [None, "", []]:
-        return False
-
-    return True
+    return SiteGenerator._asset_is_renderable(asset, mediatype)
 
   def start(self, dry_run=False, refresh_media_type=None, refresh_count=0,
             updated_before=None, refresh_priority=None):
@@ -349,30 +332,11 @@ class Worker():
     Message.info("Checked {} {} refresh candidates ({})".format(len(candidates), asset_type, counts or "no saved changes"))
     return self.load_saved_assets(asset_type)
 
-  @contextmanager
   def catalog_lock(self, base_path):
-    catalog = Path(self.config["assets"][base_path]["saved_data"])
-    # Lock the directory because the catalog is replaced with a new inode on save.
-    fd = os.open(catalog.parent, os.O_RDONLY)
-    try:
-      flock(fd, LOCK_EX)
-      yield
-    finally:
-      os.close(fd)
+    return catalog_store.catalog_lock(Path(self.config["assets"][base_path]["saved_data"]))
 
   def save_catalog(self, base_path, catalog):
-    path = Path(self.config["assets"][base_path]["saved_data"])
-    temporary_path = None
-    try:
-      with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as handle:
-        temporary_path = Path(handle.name)
-        json.dump(catalog, handle, indent=4)
-      if path.exists():
-        temporary_path.chmod(path.stat().st_mode & 0o777)
-      temporary_path.replace(path)
-    finally:
-      if temporary_path is not None:
-        temporary_path.unlink(missing_ok=True)
+    catalog_store.save_catalog(Path(self.config["assets"][base_path]["saved_data"]), catalog)
 
   def fetch_new_files(self, base_path, mediatype):
     """
@@ -380,9 +344,9 @@ class Worker():
       - Return list of newly added file data
     """
 
-    if not os.path.isfile(self.config['assets'][base_path]['saved_data']):
-      with open(self.config['assets'][base_path]['saved_data'], 'w+') as item_feed:
-        json.dump({}, item_feed)
+    with self.catalog_lock(base_path):
+      if not os.path.isfile(self.config['assets'][base_path]['saved_data']):
+        self.save_catalog(base_path, {})
 
     if self.config['assets'][base_path]['index_asset']:
       return self.compile_file_list(

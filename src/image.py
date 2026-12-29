@@ -1,4 +1,5 @@
 import requests
+from urllib3.exceptions import HTTPError
 from .helpers import HEADERS
 import shutil
 from pathlib import Path
@@ -17,8 +18,8 @@ class Image(object):
       if img.status_code == 200 and img.headers.get("Content-Type", "").startswith("image/"):
         return img.raw
       img.close()
-    except:
-      pass
+    except requests.RequestException:
+      return None
 
   @staticmethod
   def poster_path(name, mediatype):
@@ -50,7 +51,7 @@ class Image(object):
       temporary_path.chmod(mode)
       temporary_path.replace(destination)
       return True
-    except (OSError, ValueError):
+    except (OSError, ValueError, HTTPError):
       return False
     finally:
       img.close()
