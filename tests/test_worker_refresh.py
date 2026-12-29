@@ -13,6 +13,7 @@ class TestWorkerRefresh(unittest.TestCase):
   def build_worker(self, saved_data_path, location="/library/"):
     worker = Worker.__new__(Worker)
     worker.config = {
+      "include_extensions": ["mp4", "avi", "mkv"],
       "assets": {
         "movies": {
           "saved_data": saved_data_path,

@@ -187,7 +187,7 @@ class Worker():
       }
 
     full_path = self.resolve_refresh_media_path(base_path, details.get('name') or asset_name, details, mediatype)
-    nested_filepath = get_filepath_from_dir(full_path, self.config.get("include_extensions")) if full_path else None
+    nested_filepath = get_filepath_from_dir(full_path, self.config["include_extensions"]) if full_path else None
 
     return {
       'name': details.get('name') or asset_name,

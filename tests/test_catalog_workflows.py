@@ -150,6 +150,7 @@ class TestCatalogWorkflows(unittest.TestCase):
     self.add_media("movies", "Pending Feature B (2024)")
     self.client.get_movie_details.reset_mock()
     self.client.get_movie_details.side_effect = OSError("IMDb timed out")
+    (self.output / "movies" / "Saved Feature(2024).html").unlink()
 
     output = self.run_cli("--count", "1")
 

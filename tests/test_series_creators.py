@@ -33,12 +33,13 @@ class TestSeriesCreators(unittest.TestCase):
 
   @patch('src.scrapers.imdb_suggest.get_series_creators')
   def test_series_combines_full_and_summary_creators(self, full_credits):
+    self.detail['info_series']['creators'].append({'name': 'Summary Only'})
     full_credits.return_value = [{'name': 'First Creator'}, {'name': 'Second Creator'}]
 
     result = self.scraper.get_series_details(None, None)
 
     full_credits.assert_called_once_with('tt1234567')
-    self.assertEqual(result['creator'], ['First Creator', 'Second Creator'])
+    self.assertEqual(result['creator'], ['First Creator', 'Second Creator', 'Summary Only'])
     self.assertEqual(result['description'], 'An example plot.')
     self.assertNotIn('_creator_lookup_failed', result)
 
