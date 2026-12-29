@@ -213,7 +213,7 @@
       <!-- Left: Poster -->
       <div class="poster-section">
         <div id="poster-position-badge" class="poster-position-badge"></div>
-        <img src="../images/standup/{{standup.file_metadata.filename|urlencode}}.png" alt="{{standup.title}}">
+        <img src="../images/standup/{{standup.file_metadata.filename|urlencode}}.png" alt="{{standup.title|e}}">
         {% with media = standup %}
           {% include "detail_actions.html" %}
         {% endwith %}
@@ -318,8 +318,8 @@
           <div>Data Retrieved: {{standup.info_retrieved}}</div>
           <div>File / Directory Name: &quot;{{standup.file_metadata.filename}}&quot;</div>
 
-          {% if standup.file_metadata.extension == "mp4" %}
-            <video src="{{standup.file_metadata.absolute_path}}" controls style="width:100%; margin-top:20px"></video>
+          {% if standup.file_metadata.extension == "mp4" and standup.file_metadata.absolute_path %}
+            <video src="{{standup.file_metadata.absolute_path|e}}" controls style="width:100%; margin-top:20px"></video>
           {% endif %}
         </div>
       </div>

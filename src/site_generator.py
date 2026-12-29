@@ -19,7 +19,7 @@ class SiteGenerator(object):
     title = asset.get('title')
     year = asset.get('year')
 
-    if title in [None, ""] or year in [None, "", []]:
+    if not isinstance(title, str) or not title.strip() or year in [None, "", []]:
       return False
 
     if mediatype == 'series':

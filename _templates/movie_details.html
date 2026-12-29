@@ -227,7 +227,7 @@
       <!-- Left: Poster -->
       <div class="poster-section">
         <div id="poster-position-badge" class="poster-position-badge"></div>
-        <img src="../images/{{ 'live-music' if live_music else 'movies' }}/{{movie.file_metadata.filename|urlencode}}.png" alt="{{movie.title}}">
+        <img src="../images/{{ 'live-music' if live_music else 'movies' }}/{{movie.file_metadata.filename|urlencode}}.png" alt="{{movie.title|e}}">
         {% with media = movie %}
           {% include "detail_actions.html" %}
         {% endwith %}
@@ -341,8 +341,8 @@
           <div>Data Retrieved: {{movie.info_retrieved}}</div>
           <div>File / Directory Name: &quot;{{movie.file_metadata.filename}}&quot;</div>
 
-          {% if movie.file_metadata.extension == "mp4" %}
-            <video src="{{movie.file_metadata.absolute_path}}" controls style="width:100%; margin-top:20px"></video>
+          {% if movie.file_metadata.extension == "mp4" and movie.file_metadata.absolute_path %}
+            <video src="{{movie.file_metadata.absolute_path|e}}" controls style="width:100%; margin-top:20px"></video>
           {% endif %}
         </div>
       </div>

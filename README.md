@@ -133,7 +133,9 @@ python3 scripts/remove_entry.py --movie "<movie_title>" "<YYYY>"
 python3 scripts/remove_entry.py --series "<series_title>" "<YYYY>"
 ```
 
-The year is optional. If omitted, the first matching record is removed.
+Use the start year for a series. The year is optional. If omitted, the first matching record is removed. Quote titles containing spaces. Removal and CSV override commands use the same directory lock and atomic catalog replacement as the indexer.
+
+When applying a CSV from `export-missing`, keep its `current_value` column. If a field has changed since export, the command skips it, reports the conflict and exits with status 1. Other valid rows still apply with `--write`.
 
 ## Library layout
 
